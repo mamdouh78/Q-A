@@ -18,14 +18,15 @@ jobs:
           node-version: 22
 
       - name: Install web dependencies & build dist
+        shell: bash
         run: |
-          npm install --no-audit --no-fund
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
       - name: Prepare Electron wrapper & embedded offline server
         shell: bash
         run: |
-          npm install --no-save electron@33 electron-builder@25
+          npm install --no-save --legacy-peer-deps electron@33 electron-builder@25
           cat > electron-main.cjs <<'EOF'
           const { app, BrowserWindow } = require('electron');
           const http = require('http');
