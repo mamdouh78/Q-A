@@ -8,6 +8,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      JAVA_TOOL_OPTIONS: -Xmx2g
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,14 +19,28 @@ jobs:
         with:
           node-version: 22
 
-      - name: Setup Java 21
+      - name: Setup Java 17 (compatible with Capacitor 6 / AGP 8)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure pre-installed Android SDK
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(command -v sdkmanager || true)
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          else
+            echo "Using pre-installed Android SDK packages at ${SDK_DIR}"
+          fi
+          ls -la "$SDK_DIR"
 
       - name: Install web dependencies & build dist
         run: |
@@ -44,21 +60,32 @@ jobs:
             }
           }
           EOF
+          rm -rf android
           npx cap add android
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
           npx cap sync android
 
       - name: Apply custom blue app icon
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick || true
+          fi
           SRC="public/pwa-512x512.png"
+          MASK="public/pwa-maskable-512x512.png"
           for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
             density="${pair%%:*}"
             size="${pair##*:}"
             dir="android/app/src/main/res/mipmap-${density}"
             if [ -d "$dir" ]; then
-              convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher.png"
-              convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher_round.png"
-              convert "public/pwa-maskable-512x512.png" -resize "${size}x${size}" "$dir/ic_launcher_foreground.png"
+              if command -v convert >/dev/null 2>&1; then
+                convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher.png"
+                convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher_round.png"
+                convert "$MASK" -resize "${size}x${size}" "$dir/ic_launcher_foreground.png"
+              else
+                cp "$SRC" "$dir/ic_launcher.png"
+                cp "$SRC" "$dir/ic_launcher_round.png"
+                cp "$MASK" "$dir/ic_launcher_foreground.png"
+              fi
             fi
           done
 
@@ -66,7 +93,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

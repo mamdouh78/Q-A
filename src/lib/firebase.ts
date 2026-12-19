@@ -13,7 +13,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
-  getFirestore,
+  initializeFirestore,
   limit,
   orderBy,
   query,
@@ -38,7 +38,14 @@ import {
 } from '../types';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalAutoDetectLongPolling: true,
+    ignoreUndefinedProperties: true,
+  },
+  firebaseConfig.firestoreDatabaseId,
+);
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -96,12 +103,26 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  if (!firebaseConfig?.projectId || !firebaseConfig?.firestoreDatabaseId) {
+    console.error('Please check your Firebase configuration.');
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const code = (error as { code?: string } | null)?.code;
+    // Permission denied confirms the Firestore backend is reachable and enforcing rules.
+    // Unavailable happens temporarily when offline or behind restrictive proxies; app runs cleanly offline.
+    if (code === 'permission-denied' || code === 'unavailable') {
+      return;
     }
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      return;
+    }
+    console.warn('Firestore connection check note:', error);
   }
 }
 
