@@ -1,6 +1,8 @@
-import { Check, Copy, ExternalLink, MessageCircle, Phone, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, MessageCircle, Phone, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { ACADEMIC_YEAR } from '../data/grades';
+import type { AppUpdateState } from '../hooks/useAppUpdate';
+import { GITHUB_RELEASES_URL } from '../lib/version';
 
 export const DEVELOPER_INFO = {
   brand: 'برامج الإدريسي',
@@ -13,10 +15,11 @@ export const DEVELOPER_INFO = {
 
 interface AboutModalProps {
   open: boolean;
+  update: AppUpdateState;
   onClose: () => void;
 }
 
-export function AboutModal({ open, onClose }: AboutModalProps) {
+export function AboutModal({ open, update, onClose }: AboutModalProps) {
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
@@ -87,6 +90,88 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               <li>حساب أساسي لولي الأمر مع ملفات مستقلة لكل طالب باسمه وصفه وسجل درجاته.</li>
               <li>تصدير وطباعة الأسئلة PDF / Excel / JSON مع دعم العمل بدون إنترنت.</li>
             </ul>
+          </div>
+
+          {/* Version & App Updates Section */}
+          <div className="bg-accent-soft/50 border border-accent/20 rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-accent">الإصدار والتحديثات</p>
+                <p className="text-sm font-bold text-ink font-mono tabular-nums mt-0.5">
+                  v{update.currentVersion}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={update.checking}
+                onClick={update.checkForUpdates}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent-hover disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${update.checking ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {update.checking ? 'جارٍ الفحص...' : 'التحقق من وجود تحديثات'}
+              </button>
+            </div>
+
+            {update.status === 'up_to_date' && (
+              <p className="text-xs font-semibold text-success">
+                أنت تستخدم أحدث إصدار متاح من التطبيق حالياً.
+              </p>
+            )}
+            {update.status === 'offline' && (
+              <p className="text-xs font-semibold text-gold">
+                لا يوجد اتصال بالإنترنت حالياً. يرجى المحاولة عند توفر الإنترنت.
+              </p>
+            )}
+            {update.status === 'error' && (
+              <p className="text-xs font-semibold text-danger">
+                تعذّر التحقق من التحديثات حالياً.
+              </p>
+            )}
+            {update.status === 'update_found' && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-bold text-ink">
+                  يتوفر تحديث جديد
+                  {update.latestVersion ? ` (v${update.latestVersion})` : ''} — يتم التحديث مع الحفاظ على جميع بيانات الأبناء والنتائج.
+                </p>
+                {update.releaseNotes && (
+                  <p className="text-xs text-ink-muted leading-relaxed">{update.releaseNotes}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {update.swUpdateReady && (
+                    <button
+                      type="button"
+                      onClick={update.applySwUpdate}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-success text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      تطبيق التحديث الآن
+                    </button>
+                  )}
+                  <a
+                    href={update.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#15489E] text-white text-xs font-semibold"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    تحميل أحدث APK / EXE
+                  </a>
+                </div>
+              </div>
+            )}
+
+            <a
+              href={GITHUB_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted hover:text-accent transition-colors"
+            >
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              صفحة إصدارات الأندرويد والكمبيوتر (APK / EXE)
+            </a>
           </div>
 
           {/* Developer Card */}

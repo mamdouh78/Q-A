@@ -1,0 +1,27 @@
+export const APP_VERSION = '1.1.0';
+export const GITHUB_REPO_OWNER = 'mamdouh78';
+export const GITHUB_REPO_NAME = 'Q-A';
+export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
+export const GITHUB_LATEST_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
+
+export interface AppVersionInfo {
+  version: string;
+  buildDate?: string;
+  releaseNotes?: string;
+}
+
+/**
+ * Compares two semantic version strings (e.g. "1.2.0" vs "1.1.0").
+ * Returns > 0 if `a` is newer than `b`, < 0 if older, 0 if equal.
+ */
+export function compareVersions(a: string, b: string): number {
+  const cleanA = a.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const cleanB = b.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(cleanA.length, cleanB.length);
+  for (let i = 0; i < len; i += 1) {
+    const numA = cleanA[i] ?? 0;
+    const numB = cleanB[i] ?? 0;
+    if (numA !== numB) return numA - numB;
+  }
+  return 0;
+}

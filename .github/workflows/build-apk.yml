@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -25,6 +29,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Read app version for updatable builds
+        id: ver
+        run: |
+          BASE_VER=$(node -p "require('./package.json').version")
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VER="${GITHUB_REF_NAME#v}"
+          else
+            APP_VER="${BASE_VER}"
+          fi
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Building Android APK v${APP_VER} (versionCode=${GITHUB_RUN_NUMBER})"
+
       - name: Configure pre-installed Android SDK
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -40,7 +57,6 @@ jobs:
           else
             echo "Using pre-installed Android SDK packages at ${SDK_DIR}"
           fi
-          ls -la "$SDK_DIR"
 
       - name: Install web dependencies & build dist
         run: |
@@ -63,6 +79,8 @@ jobs:
           rm -rf android
           npx cap add android
           echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
+          sed -i "s/versionCode [0-9]\+/versionCode ${{ steps.ver.outputs.version_code }}/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ steps.ver.outputs.app_version }}\"/" android/app/build.gradle
           npx cap sync android
 
       - name: Apply custom blue app icon
@@ -89,15 +107,38 @@ jobs:
             fi
           done
 
-      - name: Build Debug APK
+      - name: Build APK (Signed Release if keystore secrets exist, else Debug)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+            cp app/build/outputs/apk/release/app-release.apk ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlIdrisi-QA-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: AlIdrisi-QA-Android-APK-v${{ steps.ver.outputs.app_version }}-b${{ steps.ver.outputs.version_code }}
+          path: AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release (on version tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
+          generate_release_notes: true

@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build-exe:
@@ -17,18 +21,33 @@ jobs:
         with:
           node-version: 22
 
+      - name: Read app version for updatable builds
+        id: ver
+        shell: bash
+        run: |
+          BASE_VER=$(node -p "require('./package.json').version")
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VER="${GITHUB_REF_NAME#v}"
+          else
+            APP_VER="${BASE_VER}"
+          fi
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "build_num=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version='${APP_VER}';fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+
       - name: Install web dependencies & build dist
         shell: bash
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
-      - name: Prepare Electron wrapper & embedded offline server
+      - name: Prepare Electron wrapper, offline server & auto-updater
         shell: bash
         run: |
           npm install --no-save --legacy-peer-deps electron@33 electron-builder@25
+          npm install --legacy-peer-deps --no-audit --no-fund electron-updater@6
           cat > electron-main.cjs <<'EOF'
-          const { app, BrowserWindow } = require('electron');
+          const { app, BrowserWindow, dialog } = require('electron');
           const http = require('http');
           const fs = require('fs');
           const path = require('path');
@@ -68,6 +87,48 @@ jobs:
             });
           }
 
+          function setupAutoUpdater(win) {
+            if (!app.isPackaged) return;
+            try {
+              const { autoUpdater } = require('electron-updater');
+              autoUpdater.autoDownload = false;
+              autoUpdater.on('update-available', async (info) => {
+                const res = await dialog.showMessageBox(win, {
+                  type: 'info',
+                  title: 'تحديث جديد متاح',
+                  message: `يتوفر إصدار جديد (${info.version}) من سؤال وجواب - الإدريسي.`,
+                  detail: 'هل تريد تحميل التحديث الآن مع الاحتفاظ بجميع بيانات الطلاب والنتائج؟',
+                  buttons: ['تحميل الآن', 'لاحقاً'],
+                  defaultId: 0,
+                  cancelId: 1,
+                });
+                if (res.response === 0) {
+                  autoUpdater.downloadUpdate().catch(() => {});
+                }
+              });
+              autoUpdater.on('update-downloaded', async () => {
+                const res = await dialog.showMessageBox(win, {
+                  type: 'info',
+                  title: 'التحديث جاهز للتثبيت',
+                  message: 'تم تحميل التحديث الجديد بنجاح.',
+                  detail: 'سيتم إعادة تشغيل البرنامج الآن لتثبيت التحديث.',
+                  buttons: ['تثبيت وإعادة التشغيل', 'لاحقاً'],
+                  defaultId: 0,
+                  cancelId: 1,
+                });
+                if (res.response === 0) {
+                  autoUpdater.quitAndInstall();
+                }
+              });
+              autoUpdater.on('error', () => {});
+              setTimeout(() => {
+                autoUpdater.checkForUpdates().catch(() => {});
+              }, 6000);
+            } catch {
+              // ignore updater errors when offline or no release published yet
+            }
+          }
+
           let staticServer = null;
           app.whenReady().then(async () => {
             const started = await startStaticServer();
@@ -86,6 +147,7 @@ jobs:
               },
             });
             win.loadURL(started.url);
+            setupAutoUpdater(win);
           });
 
           app.on('window-all-closed', () => {
@@ -109,13 +171,22 @@ jobs:
             "extraMetadata": {
               "main": "electron-main.cjs"
             },
+            "publish": [
+              {
+                "provider": "github",
+                "owner": "mamdouh78",
+                "repo": "Q-A"
+              }
+            ],
             "win": {
               "target": ["nsis", "portable"],
               "icon": "public/pwa-512x512.png"
             },
             "nsis": {
               "oneClick": false,
+              "perMachine": false,
               "allowToChangeInstallationDirectory": true,
+              "deleteAppDataOnUninstall": false,
               "createDesktopShortcut": true,
               "shortcutName": "سؤال وجواب - الإدريسي"
             }
@@ -128,7 +199,19 @@ jobs:
       - name: Upload EXE Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AlIdrisi-QA-Windows-EXE
+          name: AlIdrisi-QA-Windows-EXE-v${{ steps.ver.outputs.app_version }}-b${{ steps.ver.outputs.build_num }}
           path: |
             release/*.exe
+            release/latest.yml
+            release/*.blockmap
           if-no-files-found: error
+
+      - name: Publish EXE to GitHub Release (on version tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.exe
+            release/latest.yml
+            release/*.blockmap
+          generate_release_notes: true

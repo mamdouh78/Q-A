@@ -12,6 +12,8 @@ import { OfflineCenterModal, PrintableQuestionSheet } from './components/Offline
 import { ProgressView } from './components/ProgressView';
 import { StudentSwitcherModal } from './components/StudentModal';
 import { StudyWorkspace } from './components/StudyWorkspace';
+import { UpdatePromptBanner } from './components/UpdatePromptBanner';
+import { useAppUpdate } from './hooks/useAppUpdate';
 import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
 import { BUILT_IN_GRADES } from './data/grades';
 import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
@@ -111,6 +113,7 @@ function saveGuestStore(store: GuestStore): void {
 }
 
 function AlIdrisiApp() {
+  const appUpdate = useAppUpdate();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
@@ -801,7 +804,7 @@ function AlIdrisiApp() {
                   onClick={() => setAboutModalOpen(true)}
                   className="font-semibold text-ink hover:text-accent transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  عن التطبيق والمطور
+                  عن التطبيق والمطور · v{appUpdate.currentVersion}
                 </button>
                 <span>{user ? 'محفوظ في حساب ولي الأمر السحابي' : 'محفوظ محلياً على جهازك'}</span>
               </div>
@@ -875,7 +878,7 @@ function AlIdrisiApp() {
           onSignInParent={handleSignIn}
         />
 
-        <AboutModal open={aboutModalOpen} onClose={() => setAboutModalOpen(false)} />
+        <AboutModal open={aboutModalOpen} update={appUpdate} onClose={() => setAboutModalOpen(false)} />
 
         <OfflineCenterModal
           open={offlineModalOpen}
@@ -888,6 +891,7 @@ function AlIdrisiApp() {
         />
 
         <OfflineBanner />
+        <UpdatePromptBanner update={appUpdate} />
 
         {toast && (
           <div
