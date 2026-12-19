@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserPopupRedirectResolver,
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
@@ -131,8 +132,28 @@ export async function testConnection(): Promise<void> {
 }
 
 export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
+  const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
   return result.user;
+}
+
+export function getAuthErrorMessage(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code || '';
+  if (code === 'auth/unauthorized-domain') {
+    return 'هذا الرابط غير مفعّل في نطاقات تسجيل الدخول المصرّح بها. يمكنك متابعة الاستخدام وحفظ بيانات الأبناء محلياً على جهازك.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'المتصفح منع نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة أو تابع الحفظ محلياً.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'تم إغلاق نافذة تسجيل الدخول قبل الإكمال.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذّر الاتصال بالإنترنت أثناء تسجيل الدخول. التطبيق يعمل محلياً أوفلاين.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'تسجيل الدخول عبر Google غير مفعّل لهذا المشروع حالياً.';
+  }
+  return 'تعذّر إكمال تسجيل الدخول من المتصفح. يمكنك استخدام جميع مميزات التطبيق وملفات الأبناء محلياً على جهازك.';
 }
 
 export async function signOutUser(): Promise<void> {

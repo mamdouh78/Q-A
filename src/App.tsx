@@ -22,6 +22,7 @@ import { saveOfflineSnapshot, type ImportedQuestionInput } from './lib/offlineEx
 import {
   auth,
   ensureUserProfile,
+  getAuthErrorMessage,
   loadUserStudyData,
   recordQuizAttempt,
   removeCustomGrade,
@@ -272,7 +273,7 @@ function AlIdrisiApp() {
       showToast('تم تسجيل دخول ولي الأمر وتفعيل الحفظ السحابي.');
     } catch (err) {
       console.error(err);
-      showToast('تم إلغاء تسجيل الدخول أو تعذّر الاتصال.', 'error');
+      showToast(getAuthErrorMessage(err), 'error');
     }
   };
 
