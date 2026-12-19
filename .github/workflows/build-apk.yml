@@ -1,0 +1,76 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies & build dist
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Setup Capacitor Android project
+        run: |
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.alidrisi.qa",
+            "appName": "سؤال وجواب - الإدريسي",
+            "webDir": "dist",
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply custom blue app icon
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          SRC="public/pwa-512x512.png"
+          for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${pair%%:*}"
+            size="${pair##*:}"
+            dir="android/app/src/main/res/mipmap-${density}"
+            if [ -d "$dir" ]; then
+              convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher.png"
+              convert "$SRC" -resize "${size}x${size}" "$dir/ic_launcher_round.png"
+              convert "public/pwa-maskable-512x512.png" -resize "${size}x${size}" "$dir/ic_launcher_foreground.png"
+            fi
+          done
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlIdrisi-QA-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

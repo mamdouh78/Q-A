@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student study profile and preferences without storing PII emails directly.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "selectedGradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "selectedTerm": {
+          "type": "string",
+          "enum": ["all", "term1", "term2"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "selectedGradeId", "selectedTerm", "createdAt", "updatedAt"]
+    },
+    "CustomGrade": {
+      "title": "CustomGrade",
+      "description": "Custom grade or study track created by the user alongside the 9 built-in Egyptian grades.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "stageLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "yearLabel": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "stageLabel", "yearLabel", "createdAt"]
+    },
+    "CustomQuestion": {
+      "title": "CustomQuestion",
+      "description": "User-authored Q&A, MCQ, or True/False study question linked to a grade and subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "term": {
+          "type": "string",
+          "enum": ["term1", "term2"]
+        },
+        "unitTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "enum": ["mcq", "true_false", "qa"]
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"]
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500
+        },
+        "options": {
+          "type": "array",
+          "description": "Up to 4 choice strings for MCQ questions"
+        },
+        "correctOptionIndex": {
+          "type": "integer"
+        },
+        "booleanAnswer": {
+          "type": "boolean"
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "explanation": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "gradeId", "subjectId", "term", "type", "difficulty", "prompt", "answer", "createdAt", "updatedAt"]
+    },
+    "QuestionProgress": {
+      "title": "QuestionProgress",
+      "description": "Per-question mastery, bookmark, and attempt stats for a signed-in student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookmarked": {
+          "type": "boolean"
+        },
+        "mastery": {
+          "type": "string",
+          "enum": ["new", "review", "learning", "mastered"]
+        },
+        "attemptsCount": {
+          "type": "integer"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "questionId", "gradeId", "subjectId", "bookmarked", "mastery", "attemptsCount", "correctCount", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Immutable record of a completed interactive quiz session.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "term": {
+          "type": "string",
+          "enum": ["all", "term1", "term2"]
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "correctAnswers": {
+          "type": "integer"
+        },
+        "scorePercent": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "gradeId", "subjectId", "term", "totalQuestions", "correctAnswers", "scorePercent", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile preferences."
+    },
+    "/users/{userId}/customGrades/{gradeId}": {
+      "schema": { "$ref": "#/entities/CustomGrade" },
+      "description": "Custom grades added by the user."
+    },
+    "/users/{userId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/CustomQuestion" },
+      "description": "Custom Q&A questions added by the user."
+    },
+    "/users/{userId}/progress/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionProgress" },
+      "description": "Per-question mastery and bookmark state."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Immutable quiz attempt history records."
+    }
+  }
+}

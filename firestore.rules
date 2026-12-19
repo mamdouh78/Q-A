@@ -1,0 +1,275 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionItem(opts, idx) {
+      return opts.size() <= idx || (opts[idx] is string && opts[idx].size() >= 1 && opts[idx].size() <= 200);
+    }
+
+    function isValidQuestionPayloadByType(data) {
+      return (
+        data.type == 'mcq' &&
+        ('options' in data) &&
+        data.options is list &&
+        data.options.size() >= 2 &&
+        data.options.size() <= 4 &&
+        isValidOptionItem(data.options, 0) &&
+        isValidOptionItem(data.options, 1) &&
+        isValidOptionItem(data.options, 2) &&
+        isValidOptionItem(data.options, 3) &&
+        ('correctOptionIndex' in data) &&
+        data.correctOptionIndex is int &&
+        data.correctOptionIndex >= 0 &&
+        data.correctOptionIndex < data.options.size()
+      ) || (
+        data.type == 'true_false' &&
+        ('booleanAnswer' in data) &&
+        data.booleanAnswer is bool &&
+        !('options' in data) &&
+        !('correctOptionIndex' in data)
+      ) || (
+        data.type == 'qa' &&
+        !('options' in data) &&
+        !('correctOptionIndex' in data) &&
+        !('booleanAnswer' in data)
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'selectedGradeId', 'selectedTerm', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'selectedGradeId', 'selectedTerm', 'createdAt', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isValidShortId(data.selectedGradeId) &&
+        data.selectedTerm in ['all', 'term1', 'term2'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomGrade(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'stageLabel', 'yearLabel', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'stageLabel', 'yearLabel', 'description', 'createdAt']) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.stageLabel is string && data.stageLabel.size() >= 2 && data.stageLabel.size() <= 60 &&
+        data.yearLabel is string && data.yearLabel.size() >= 4 && data.yearLabel.size() <= 30 &&
+        isOptionalString(data, 'description', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCustomQuestion(data, userId) {
+      return data.keys().hasAll(['ownerId', 'gradeId', 'subjectId', 'term', 'type', 'difficulty', 'prompt', 'answer', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'gradeId', 'subjectId', 'term', 'unitTitle', 'type', 'difficulty',
+          'prompt', 'options', 'correctOptionIndex', 'booleanAnswer', 'answer',
+          'explanation', 'hint', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidShortId(data.gradeId) &&
+        isValidShortId(data.subjectId) &&
+        data.term in ['term1', 'term2'] &&
+        isOptionalString(data, 'unitTitle', 100) &&
+        data.type in ['mcq', 'true_false', 'qa'] &&
+        data.difficulty in ['easy', 'medium', 'hard'] &&
+        data.prompt is string && data.prompt.size() >= 4 && data.prompt.size() <= 500 &&
+        isValidQuestionPayloadByType(data) &&
+        data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 1000 &&
+        isOptionalString(data, 'explanation', 800) &&
+        isOptionalString(data, 'hint', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionProgress(data, userId, questionId) {
+      return data.keys().hasAll(['ownerId', 'questionId', 'gradeId', 'subjectId', 'bookmarked', 'mastery', 'attemptsCount', 'correctCount', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'questionId', 'gradeId', 'subjectId', 'bookmarked', 'mastery', 'attemptsCount', 'correctCount', 'updatedAt']) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.questionId == questionId &&
+        isValidId(data.questionId) &&
+        isValidShortId(data.gradeId) &&
+        isValidShortId(data.subjectId) &&
+        data.bookmarked is bool &&
+        data.mastery in ['new', 'review', 'learning', 'mastered'] &&
+        data.attemptsCount is int && data.attemptsCount >= 0 && data.attemptsCount <= 100000 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.attemptsCount &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuizAttempt(data, userId) {
+      return data.keys().hasAll(['ownerId', 'gradeId', 'subjectId', 'term', 'totalQuestions', 'correctAnswers', 'scorePercent', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'gradeId', 'subjectId', 'term', 'totalQuestions', 'correctAnswers', 'scorePercent', 'createdAt']) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidShortId(data.gradeId) &&
+        isValidShortId(data.subjectId) &&
+        data.term in ['all', 'term1', 'term2'] &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.correctAnswers is int && data.correctAnswers >= 0 && data.correctAnswers <= data.totalQuestions &&
+        data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- Users Root Profile ----
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'selectedGradeId', 'selectedTerm', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---- Custom Grades ----
+      match /customGrades/{gradeId} {
+        allow get: if isOwner(userId) && isValidId(gradeId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(gradeId) &&
+          isValidCustomGrade(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(gradeId) &&
+          isValidCustomGrade(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'stageLabel', 'yearLabel', 'description']) &&
+          parentUserExists(userId);
+
+        allow delete: if isOwner(userId) && isValidId(gradeId);
+      }
+
+      // ---- Custom Questions ----
+      match /questions/{questionId} {
+        allow get: if isOwner(userId) && isValidId(questionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(questionId) &&
+          isValidCustomQuestion(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(questionId) &&
+          isValidCustomQuestion(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'gradeId', 'subjectId', 'term', 'unitTitle', 'type', 'difficulty',
+            'prompt', 'options', 'correctOptionIndex', 'booleanAnswer', 'answer',
+            'explanation', 'hint', 'updatedAt'
+          ]) &&
+          parentUserExists(userId);
+
+        allow delete: if isOwner(userId) && isValidId(questionId);
+      }
+
+      // ---- Question Progress & Bookmarks ----
+      match /progress/{questionId} {
+        allow get: if isOwner(userId) && isValidId(questionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(questionId) &&
+          isValidQuestionProgress(incoming(), userId, questionId) &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(questionId) &&
+          isValidQuestionProgress(incoming(), userId, questionId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().questionId == existing().questionId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'gradeId', 'subjectId', 'bookmarked', 'mastery', 'attemptsCount', 'correctCount', 'updatedAt'
+          ]) &&
+          parentUserExists(userId);
+
+        allow delete: if isOwner(userId) && isValidId(questionId);
+      }
+
+      // ---- Immutable Quiz Attempts ----
+      match /quizAttempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(attemptId) &&
+          isValidQuizAttempt(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

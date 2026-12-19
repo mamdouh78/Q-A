@@ -1,0 +1,133 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies & build dist
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Prepare Electron wrapper & embedded offline server
+        shell: bash
+        run: |
+          npm install --no-save electron@33 electron-builder@25
+          cat > electron-main.cjs <<'EOF'
+          const { app, BrowserWindow } = require('electron');
+          const http = require('http');
+          const fs = require('fs');
+          const path = require('path');
+
+          const DIST_DIR = path.join(__dirname, 'dist');
+          const MIME = {
+            '.html': 'text/html; charset=utf-8',
+            '.js': 'application/javascript; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.json': 'application/json; charset=utf-8',
+            '.webmanifest': 'application/manifest+json; charset=utf-8',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.svg': 'image/svg+xml',
+            '.ico': 'image/x-icon',
+            '.woff': 'font/woff',
+            '.woff2': 'font/woff2',
+          };
+
+          function startStaticServer() {
+            return new Promise((resolve) => {
+              const server = http.createServer((req, res) => {
+                const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+                let filePath = path.join(DIST_DIR, reqPath === '/' ? 'index.html' : reqPath);
+                if (!filePath.startsWith(DIST_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+                  filePath = path.join(DIST_DIR, 'index.html');
+                }
+                const ext = path.extname(filePath).toLowerCase();
+                res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+                fs.createReadStream(filePath).pipe(res);
+              });
+              server.listen(0, '127.0.0.1', () => {
+                const addr = server.address();
+                resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+              });
+            });
+          }
+
+          let staticServer = null;
+          app.whenReady().then(async () => {
+            const started = await startStaticServer();
+            staticServer = started.server;
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 820,
+              minWidth: 900,
+              minHeight: 620,
+              title: 'سؤال وجواب - الإدريسي',
+              icon: path.join(DIST_DIR, 'pwa-512x512.png'),
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+              },
+            });
+            win.loadURL(started.url);
+          });
+
+          app.on('window-all-closed', () => {
+            if (staticServer) staticServer.close();
+            if (process.platform !== 'darwin') app.quit();
+          });
+          EOF
+
+          cat > electron-builder.json <<'EOF'
+          {
+            "appId": "com.alidrisi.qa",
+            "productName": "AlIdrisi-QA",
+            "directories": {
+              "output": "release"
+            },
+            "files": [
+              "dist/**/*",
+              "electron-main.cjs",
+              "package.json"
+            ],
+            "extraMetadata": {
+              "main": "electron-main.cjs"
+            },
+            "win": {
+              "target": ["nsis", "portable"],
+              "icon": "public/pwa-512x512.png"
+            },
+            "nsis": {
+              "oneClick": false,
+              "allowToChangeInstallationDirectory": true,
+              "createDesktopShortcut": true,
+              "shortcutName": "سؤال وجواب - الإدريسي"
+            }
+          }
+          EOF
+
+      - name: Package Windows EXE
+        run: npx electron-builder --win --config electron-builder.json --publish never
+
+      - name: Upload EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlIdrisi-QA-Windows-EXE
+          path: |
+            release/*.exe
+          if-no-files-found: error

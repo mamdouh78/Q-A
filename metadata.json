@@ -1,0 +1,6 @@
+{
+  "name": "مِشْكاة — بنك الأسئلة للمنهج المصري",
+  "description": "تطبيق دراسة سؤال وجواب وبطاقات تعليمية واختبارات للمنهج المصري للعام الدراسي ٢٠٢٦/٢٠٢٧ من الصف الأول الابتدائي حتى الثالث الإعدادي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
