@@ -1,24 +1,37 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileText,
   Flag,
   MinusCircle,
   Play,
   RotateCcw,
   Trophy,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
-import type { GradeDefinition, StudyQuestion, TermFilter } from '../types';
+import { MIDYEAR_EXAM_PAPERS } from '../data/midyearExams';
+import { ACADEMIC_YEAR, SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
+import type {
+  ExamCategory,
+  ExamPaperDefinition,
+  GradeDefinition,
+  StudentProfile,
+  StudyQuestion,
+  TermFilter,
+} from '../types';
 
 interface ExamCenterViewProps {
   grades: GradeDefinition[];
   questions: StudyQuestion[];
   defaultGradeId: string;
+  activeStudent: StudentProfile | null;
+  onOpenStudents: () => void;
   onChangeGrade: (gradeId: string) => void;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
   onFinishExam: (
@@ -27,14 +40,26 @@ interface ExamCenterViewProps {
     term: TermFilter,
     total: number,
     correct: number,
+    meta: { examTitle: string; examCategory: ExamCategory },
   ) => void;
   onOpenProgress: () => void;
   onOpenAddQuestion: (gradeId: string, subjectId?: string) => void;
 }
 
 type ExamPhase = 'setup' | 'active' | 'result';
+type SetupTab = 'midyear' | 'custom';
 type GradingMode = 'end' | 'instant';
 type ReviewFilter = 'all' | 'wrong' | 'unanswered' | 'correct';
+
+interface ActiveExamMeta {
+  title: string;
+  subtitle: string;
+  category: ExamCategory;
+  subjectScope: string;
+  term: TermFilter;
+  totalMarks: number;
+  durationMinutes: number;
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -88,10 +113,40 @@ function formatUserSelection(q: StudyQuestion, value: number | boolean | undefin
   return '—';
 }
 
+function buildBalancedList(source: StudyQuestion[], target: number, scope: string): StudyQuestion[] {
+  // Prioritize official mid-year exam style questions first
+  const midyearFirst = [...shuffle(source.filter((q) => q.isMidyear)), ...shuffle(source.filter((q) => !q.isMidyear))];
+  if (scope !== 'all') {
+    return midyearFirst.slice(0, target);
+  }
+  const bySub: Record<string, StudyQuestion[]> = {};
+  midyearFirst.forEach((q) => {
+    if (!bySub[q.subjectId]) bySub[q.subjectId] = [];
+    bySub[q.subjectId].push(q);
+  });
+  const buckets = Object.values(bySub);
+  const picked: StudyQuestion[] = [];
+  let round = 0;
+  while (picked.length < target && round < 50) {
+    let added = false;
+    for (const bucket of buckets) {
+      if (bucket[round] && picked.length < target) {
+        picked.push(bucket[round]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round += 1;
+  }
+  return picked;
+}
+
 export function ExamCenterView({
   grades,
   questions,
   defaultGradeId,
+  activeStudent,
+  onOpenStudents,
   onChangeGrade,
   onRecordAnswer,
   onFinishExam,
@@ -103,15 +158,32 @@ export function ExamCenterView({
     : grades[3]?.id || grades[0]?.id || 'grade-4p';
 
   const [phase, setPhase] = useState<ExamPhase>('setup');
+  const [setupTab, setSetupTab] = useState<SetupTab>('midyear');
   const [gradeId, setGradeId] = useState<string>(safeDefaultGrade);
-  const [subjectScope, setSubjectScope] = useState<string>('all'); // 'all' = comprehensive
-  const [term, setTerm] = useState<TermFilter>('all');
-  const [desiredCount, setDesiredCount] = useState<number>(10);
+  const [subjectScope, setSubjectScope] = useState<string>('all');
+  const [term, setTerm] = useState<TermFilter>('term1');
+  const [desiredCount, setDesiredCount] = useState<number>(15);
   const [gradingMode, setGradingMode] = useState<GradingMode>('end');
   const [useTimer, setUseTimer] = useState<boolean>(true);
 
+  useEffect(() => {
+    if (activeStudent && grades.some((g) => g.id === activeStudent.gradeId) && phase === 'setup') {
+      setGradeId(activeStudent.gradeId);
+      setSubjectScope('all');
+    }
+  }, [activeStudent, grades, phase]);
+
   // Active exam state
   const [examItems, setExamItems] = useState<StudyQuestion[]>([]);
+  const [activeMeta, setActiveMeta] = useState<ActiveExamMeta>({
+    title: 'اختبار عام',
+    subtitle: '',
+    category: 'custom',
+    subjectScope: 'all',
+    term: 'term1',
+    totalMarks: 20,
+    durationMinutes: 15,
+  });
   const [answers, setAnswers] = useState<Record<string, number | boolean>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [currentIdx, setCurrentIdx] = useState<number>(0);
@@ -122,7 +194,7 @@ export function ExamCenterView({
 
   const activeGrade = grades.find((g) => g.id === gradeId) || grades[0];
 
-  // Auto-gradable pool (MCQ + True/False only for objective automatic grading)
+  // Auto-gradable pool in grade & term
   const autoGradableInGrade = useMemo(
     () =>
       questions.filter(
@@ -132,6 +204,12 @@ export function ExamCenterView({
           (term === 'all' || q.term === term),
       ),
     [questions, gradeId, term],
+  );
+
+  // Mid-year ready-made official-style papers for current grade
+  const gradeMidyearPapers = useMemo(
+    () => MIDYEAR_EXAM_PAPERS.filter((p) => p.gradeId === gradeId),
+    [gradeId],
   );
 
   const subjectCoverage = useMemo(() => {
@@ -157,36 +235,8 @@ export function ExamCenterView({
     return opts;
   }, [pool.length]);
 
-  const buildBalancedSet = (source: StudyQuestion[], target: number): StudyQuestion[] => {
-    if (subjectScope !== 'all') {
-      return shuffle(source).slice(0, target);
-    }
-    // Stratified round-robin across subjects so every subject is represented in comprehensive exams
-    const bySub: Record<string, StudyQuestion[]> = {};
-    source.forEach((q) => {
-      if (!bySub[q.subjectId]) bySub[q.subjectId] = [];
-      bySub[q.subjectId].push(q);
-    });
-    const buckets = shuffle(Object.values(bySub).map((list) => shuffle(list)));
-    const picked: StudyQuestion[] = [];
-    let round = 0;
-    while (picked.length < target && round < 50) {
-      let added = false;
-      for (const bucket of buckets) {
-        if (bucket[round] && picked.length < target) {
-          picked.push(bucket[round]);
-          added = true;
-        }
-      }
-      if (!added) break;
-      round += 1;
-    }
-    return picked;
-  };
-
-  // Refs keep the 1-second countdown tick steady when answers change
-  const finalizeRef = useCallback(
-    (items: StudyQuestion[], currentAnswers: Record<string, number | boolean>) => {
+  const finalizeExam = useCallback(
+    (items: StudyQuestion[], currentAnswers: Record<string, number | boolean>, meta: ActiveExamMeta) => {
       let correctTotal = 0;
       items.forEach((q) => {
         const val = currentAnswers[q.id];
@@ -199,21 +249,24 @@ export function ExamCenterView({
       setConfirmSubmit(false);
       setReviewFilter('all');
       setPhase('result');
-      onFinishExam(gradeId, subjectScope, term, items.length, correctTotal);
+      onFinishExam(gradeId, meta.subjectScope, meta.term, items.length, correctTotal, {
+        examTitle: meta.title,
+        examCategory: meta.category,
+      });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [gradeId, subjectScope, term, onFinishExam, onRecordAnswer],
+    [gradeId, onFinishExam, onRecordAnswer],
   );
 
-  const finalizeExam = finalizeRef;
-
-  const latestState = useMemo(() => ({ examItems, answers, finalizeExam }), [examItems, answers, finalizeExam]);
+  const latestState = useMemo(
+    () => ({ examItems, answers, activeMeta, finalizeExam }),
+    [examItems, answers, activeMeta, finalizeExam],
+  );
   const [timerSnapshot, setTimerSnapshot] = useState(latestState);
   useEffect(() => {
     setTimerSnapshot(latestState);
   }, [latestState]);
 
-  // Timer tick during active exam
   useEffect(() => {
     if (phase !== 'active') return;
     const id = window.setInterval(() => {
@@ -222,7 +275,11 @@ export function ExamCenterView({
         setSecondsLeft((prev) => {
           if (prev <= 1) {
             window.clearInterval(id);
-            timerSnapshot.finalizeExam(timerSnapshot.examItems, timerSnapshot.answers);
+            timerSnapshot.finalizeExam(
+              timerSnapshot.examItems,
+              timerSnapshot.answers,
+              timerSnapshot.activeMeta,
+            );
             return 0;
           }
           return prev - 1;
@@ -232,26 +289,87 @@ export function ExamCenterView({
     return () => window.clearInterval(id);
   }, [phase, useTimer, timerSnapshot]);
 
-  const startExam = (items: StudyQuestion[]) => {
+  const launchExam = (items: StudyQuestion[], meta: ActiveExamMeta, enableTimer: boolean, mode: GradingMode) => {
+    if (items.length === 0) return;
     setExamItems(items);
+    setActiveMeta(meta);
+    setUseTimer(enableTimer);
+    setGradingMode(mode);
     setAnswers({});
     setFlagged({});
     setCurrentIdx(0);
     setElapsedSeconds(0);
-    setSecondsLeft(Math.max(120, items.length * 60)); // 1 minute per question
+    setSecondsLeft(Math.max(120, meta.durationMinutes * 60));
     setConfirmSubmit(false);
     setPhase('active');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleStartFromSetup = () => {
+  const getPaperQuestions = (paper: ExamPaperDefinition): StudyQuestion[] => {
+    const allAutoForGrade = questions.filter(
+      (q) => q.gradeId === paper.gradeId && (q.type === 'mcq' || q.type === 'true_false'),
+    );
+    const term1Match = allAutoForGrade.filter(
+      (q) => q.term === 'term1' && (paper.subjectId === 'all' || q.subjectId === paper.subjectId),
+    );
+    const picked = buildBalancedList(term1Match, paper.targetCount, paper.subjectId);
+    if (picked.length < Math.min(6, paper.targetCount)) {
+      const seen = new Set(picked.map((q) => q.id));
+      const extras = shuffle(
+        allAutoForGrade.filter(
+          (q) =>
+            !seen.has(q.id) &&
+            (paper.subjectId === 'all' || q.subjectId === paper.subjectId),
+        ),
+      );
+      for (const ex of extras) {
+        if (picked.length >= paper.targetCount) break;
+        picked.push(ex);
+      }
+    }
+    return picked;
+  };
+
+  const handleStartMidyearPaper = (paper: ExamPaperDefinition) => {
+    const items = getPaperQuestions(paper);
+    launchExam(
+      items,
+      {
+        title: paper.title,
+        subtitle: paper.subtitle,
+        category: 'midyear',
+        subjectScope: paper.subjectId,
+        term: paper.term,
+        totalMarks: paper.totalMarks,
+        durationMinutes: paper.durationMinutes,
+      },
+      true,
+      'end', // Real exam simulation: graded upon submission
+    );
+  };
+
+  const handleStartFromCustom = () => {
     if (pool.length === 0) return;
     const target = Math.min(desiredCount, pool.length);
-    startExam(buildBalancedSet(pool, target));
+    const items = buildBalancedList(pool, target, subjectScope);
+    const subLabel = subjectScope === 'all' ? 'شامل لجميع المواد' : SUBJECT_MAP[subjectScope]?.name || subjectScope;
+    launchExam(
+      items,
+      {
+        title: `اختبار ${subLabel} — ${activeGrade?.shortName || ''}`,
+        subtitle: `${TERM_LABELS[term]} · ${toArabicDigits(items.length)} سؤال`,
+        category: term === 'term1' ? 'midyear' : 'custom',
+        subjectScope,
+        term,
+        totalMarks: items.length * 2,
+        durationMinutes: Math.max(5, items.length),
+      },
+      useTimer,
+      gradingMode,
+    );
   };
 
   const handleSelectAnswer = (q: StudyQuestion, val: number | boolean) => {
-    // In instant mode, lock once answered so feedback stays clean
     if (gradingMode === 'instant' && answers[q.id] !== undefined) return;
     setAnswers((prev) => ({ ...prev, [q.id]: val }));
     setConfirmSubmit(false);
@@ -259,7 +377,6 @@ export function ExamCenterView({
 
   const currentQuestion = examItems[currentIdx];
 
-  // Keyboard shortcuts during active exam
   useEffect(() => {
     if (phase !== 'active' || !currentQuestion) return;
     const onKey = (e: KeyboardEvent) => {
@@ -283,245 +400,376 @@ export function ExamCenterView({
   // ===================== PHASE 1: SETUP =====================
   if (phase === 'setup') {
     const effectiveCount = Math.min(desiredCount, pool.length);
-    const totalMinutes = Math.max(2, effectiveCount);
+    const totalMinutes = Math.max(5, effectiveCount);
 
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
-        <div className="border-b border-border-hairline pb-6">
-          <p className="text-xs font-semibold text-accent mb-1.5">نظام الاختبارات والتصحيح التلقائي · ٢٠٢٦/٢٠٢٧</p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink">
-            أنشئ اختبارك واحصل على النتيجة والتصحيح فوراً
-          </h1>
-          <p className="text-sm sm:text-base text-ink-muted mt-1.5 max-w-2xl">
-            يغطي النظام جميع المواد الدراسية من الصف الأول الابتدائي حتى الثالث الإعدادي بأسئلة اختيار من متعدد وصح أو خطأ تُصحَّح تلقائياً مع كشف درجات وتحليل لكل مادة.
-          </p>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border-hairline pb-6">
+          <div>
+            <p className="text-xs font-semibold text-accent mb-1.5">
+              امتحانات منتصف العام والاختبارات الرسمية · {ACADEMIC_YEAR}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink">
+              مركز الاختبارات بنظام الورقة الامتحانية الحقيقية
+            </h1>
+            <p className="text-sm sm:text-base text-ink-muted mt-1.5 max-w-2xl">
+              اختبر نفسك بنماذج امتحانات منتصف العام الجاهزة بمؤقّت وتصحيح تلقائي وشهادة نتيجة باسم الطالب، أو أنشئ اختباراً مخصصاً لأي مادة.
+            </p>
+          </div>
+
+          {/* Active Student Strip */}
+          <button
+            type="button"
+            onClick={onOpenStudents}
+            className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-surface border border-border-hairline hover:border-accent transition-colors text-right shrink-0 cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-full bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[11px] text-ink-muted">الطالب المؤدّي للاختبار</p>
+              <p className="text-sm font-bold text-ink">
+                {activeStudent ? activeStudent.name : 'اختر اسم الطالب أو أضف ابناً'}
+              </p>
+            </div>
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Exam Builder Form */}
-          <section className="lg:col-span-7 bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
-            <h2 className="font-display text-xl font-bold text-ink">إعدادات الاختبار</h2>
+        {/* Grade Picker + Setup Mode Tabs */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-xl self-start">
+            <button
+              type="button"
+              onClick={() => setSetupTab('midyear')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                setupTab === 'midyear' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              نماذج منتصف العام ({toArabicDigits(gradeMidyearPapers.length)})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSetupTab('custom')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                setupTab === 'custom' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              بناء اختبار مخصص
+            </button>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-ink">الصف الدراسي</span>
-                <select
-                  value={gradeId}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setGradeId(next);
-                    setSubjectScope('all');
-                    onChangeGrade(next);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-border-hairline bg-canvas text-sm text-ink font-medium focus:border-accent focus:outline-none cursor-pointer"
+          <label className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-ink-muted whitespace-nowrap">الصف الدراسي:</span>
+            <select
+              value={gradeId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setGradeId(next);
+                setSubjectScope('all');
+                onChangeGrade(next);
+              }}
+              className="px-3.5 py-2 rounded-lg border border-border-hairline bg-surface text-sm text-ink font-semibold focus:border-accent focus:outline-none cursor-pointer"
+            >
+              {grades.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {setupTab === 'midyear' ? (
+          <div className="space-y-6">
+            {gradeMidyearPapers.length === 0 ? (
+              <div className="bg-surface border border-border-hairline rounded-2xl p-8 text-center space-y-3">
+                <p className="text-base font-bold text-ink">لا توجد نماذج منتصف عام جاهزة لهذا الصف المخصص.</p>
+                <p className="text-sm text-ink-muted">يمكنك الانتقال لتبويب «بناء اختبار مخصص» أو إضافة أسئلة خاصة بالصف.</p>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('custom')}
+                  className="px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover cursor-pointer"
                 >
-                  {grades.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  بناء اختبار مخصص
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                {gradeMidyearPapers.map((paper, idx) => {
+                  const availableCount = getPaperQuestions(paper).length;
+                  const isFull = paper.subjectId === 'all';
+                  return (
+                    <article
+                      key={paper.id}
+                      className={`flex flex-col rounded-2xl border p-6 space-y-4 ${
+                        idx === 0
+                          ? 'bg-[#F0F5FC] border-[#15489E]/30'
+                          : 'bg-surface border-border-hairline'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            isFull ? 'bg-[#15489E] text-white' : 'bg-accent-soft text-accent'
+                          }`}
+                        >
+                          {isFull ? (
+                            <Award className="w-5 h-5" aria-hidden="true" />
+                          ) : (
+                            <FileText className="w-5 h-5" aria-hidden="true" />
+                          )}
+                        </div>
+                        <span className="text-xs text-ink-muted tabular-nums">
+                          {toArabicDigits(paper.totalMarks)} درجة · {toArabicDigits(paper.durationMinutes)} دقيقة
+                        </span>
+                      </div>
 
-              <label className="block space-y-1.5">
+                      <div className="space-y-1.5 flex-1">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-ink leading-snug">
+                          {paper.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                          {paper.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-border-hairline flex items-center justify-between gap-3 mt-auto">
+                        <span className="text-xs text-ink-muted tabular-nums">
+                          {toArabicDigits(availableCount)} سؤال موضوعي
+                        </span>
+                        <button
+                          type="button"
+                          disabled={availableCount === 0}
+                          onClick={() => handleStartMidyearPaper(paper)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default"
+                        >
+                          <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ابدأ الامتحان
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Custom Exam Builder Form */}
+            <section className="lg:col-span-7 bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
+              <h2 className="font-display text-xl font-bold text-ink">إعدادات الاختبار المخصص</h2>
+
+              <label className="block space-y-1.5 max-w-xs">
                 <span className="text-xs font-semibold text-ink">الفصل الدراسي</span>
                 <select
                   value={term}
                   onChange={(e) => setTerm(e.target.value as TermFilter)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-border-hairline bg-canvas text-sm text-ink font-medium focus:border-accent focus:outline-none cursor-pointer"
                 >
-                  <option value="all">{TERM_LABELS.all} معاً</option>
-                  <option value="term1">{TERM_LABELS.term1}</option>
+                  <option value="term1">{TERM_LABELS.term1} (منتصف العام)</option>
                   <option value="term2">{TERM_LABELS.term2}</option>
+                  <option value="all">{TERM_LABELS.all} معاً</option>
                 </select>
               </label>
-            </div>
 
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-ink block">نطاق الاختبار (المادة)</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSubjectScope('all')}
-                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    subjectScope === 'all'
-                      ? 'bg-accent text-white'
-                      : 'bg-surface-muted text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  اختبار شامل لجميع المواد ({toArabicDigits(autoGradableInGrade.length)})
-                </button>
-                {subjectCoverage.map((item) => (
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-ink block">نطاق الاختبار (المادة)</span>
+                <div className="flex flex-wrap gap-2">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => setSubjectScope(item.id)}
+                    onClick={() => setSubjectScope('all')}
                     className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                      subjectScope === item.id
+                      subjectScope === 'all'
                         ? 'bg-accent text-white'
                         : 'bg-surface-muted text-ink-muted hover:text-ink'
                     }`}
                   >
-                    {item.subject?.shortName || item.id} ({toArabicDigits(item.autoCount)})
+                    اختبار شامل لجميع المواد ({toArabicDigits(autoGradableInGrade.length)})
                   </button>
-                ))}
-              </div>
-            </div>
-
-            {pool.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-ink block">عدد الأسئلة</span>
-                <div className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-surface-muted rounded-lg">
-                  {countOptions.map((cnt) => (
+                  {subjectCoverage.map((item) => (
                     <button
-                      key={cnt}
+                      key={item.id}
                       type="button"
-                      onClick={() => setDesiredCount(cnt)}
-                      className={`px-4 py-2 rounded-md text-sm font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
-                        effectiveCount === cnt
-                          ? 'bg-surface text-ink shadow-sm'
-                          : 'text-ink-muted hover:text-ink'
+                      onClick={() => setSubjectScope(item.id)}
+                      className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        subjectScope === item.id
+                          ? 'bg-accent text-white'
+                          : 'bg-surface-muted text-ink-muted hover:text-ink'
                       }`}
                     >
-                      {cnt === pool.length ? `الكل (${toArabicDigits(cnt)})` : toArabicDigits(cnt)}
+                      {item.subject?.shortName || item.id} ({toArabicDigits(item.autoCount)})
                     </button>
                   ))}
                 </div>
               </div>
-            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-ink block">نمط التصحيح</span>
-                <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setGradingMode('end')}
-                    className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
-                      gradingMode === 'end'
-                        ? 'border-accent bg-accent-soft text-accent font-semibold'
-                        : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
-                    }`}
-                  >
-                    تصحيح تلقائي عند التسليم (رسمي)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGradingMode('instant')}
-                    className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
-                      gradingMode === 'instant'
-                        ? 'border-accent bg-accent-soft text-accent font-semibold'
-                        : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
-                    }`}
-                  >
-                    تصحيح فوري بعد كل سؤال
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-ink block">المؤقّت الزمني</span>
-                <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUseTimer(true)}
-                    className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
-                      useTimer
-                        ? 'border-accent bg-accent-soft text-accent font-semibold'
-                        : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
-                    }`}
-                  >
-                    مؤقّت تلقائي ({toArabicDigits(totalMinutes)} دقيقة)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUseTimer(false)}
-                    className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
-                      !useTimer
-                        ? 'border-accent bg-accent-soft text-accent font-semibold'
-                        : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
-                    }`}
-                  >
-                    بدون وقت محدد
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {pool.length === 0 ? (
-              <div className="bg-gold-soft/70 rounded-xl p-5 space-y-3">
-                <p className="text-sm font-semibold text-ink">
-                  لا توجد أسئلة اختيار من متعدد أو صح/خطأ متاحة حالياً لهذا الاختيار.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenAddQuestion(gradeId, subjectScope === 'all' ? undefined : subjectScope)}
-                  className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors cursor-pointer"
-                >
-                  أضف سؤالاً لهذا الاختبار
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border-hairline">
-                <p className="text-xs text-ink-muted tabular-nums">
-                  سيتم سحب {toArabicDigits(effectiveCount)} سؤال موضوعي قابل للتصحيح التلقائي
-                  {subjectScope === 'all' ? ' موزّعة بتوازن بين جميع المواد.' : '.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleStartFromSetup}
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-accent text-white text-sm sm:text-base font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  بدء الاختبار
-                </button>
-              </div>
-            )}
-          </section>
-
-          {/* Subject Coverage Matrix */}
-          <aside className="lg:col-span-5 bg-surface border border-border-hairline rounded-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-border-hairline">
-              <h2 className="font-display text-lg font-bold text-ink">
-                تغطية مواد {activeGrade?.shortName}
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                {TERM_LABELS[term]} · أسئلة التصحيح التلقائي مقارنةً بإجمالي بنك الصف
-              </p>
-            </div>
-            <div className="divide-y divide-border-hairline">
-              {subjectCoverage.map((row) => (
-                <div key={row.id} className="px-6 py-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-ink">{row.subject?.name || row.id}</p>
-                    <p className="text-xs text-ink-muted tabular-nums">
-                      {toArabicDigits(row.autoCount)} للتصحيح التلقائي · {toArabicDigits(row.totalCount)} إجمالي
-                    </p>
+              {pool.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-ink block">عدد الأسئلة</span>
+                  <div className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-surface-muted rounded-lg">
+                    {countOptions.map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setDesiredCount(cnt)}
+                        className={`px-4 py-2 rounded-md text-sm font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                          effectiveCount === cnt
+                            ? 'bg-surface text-ink shadow-sm'
+                            : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {cnt === pool.length ? `الكل (${toArabicDigits(cnt)})` : toArabicDigits(cnt)}
+                      </button>
+                    ))}
                   </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-ink block">نمط التصحيح</span>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGradingMode('end')}
+                      className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
+                        gradingMode === 'end'
+                          ? 'border-accent bg-accent-soft text-accent font-semibold'
+                          : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
+                      }`}
+                    >
+                      تصحيح تلقائي عند التسليم (رسمي)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGradingMode('instant')}
+                      className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
+                        gradingMode === 'instant'
+                          ? 'border-accent bg-accent-soft text-accent font-semibold'
+                          : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
+                      }`}
+                    >
+                      تصحيح فوري بعد كل سؤال
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-ink block">المؤقّت الزمني</span>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setUseTimer(true)}
+                      className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
+                        useTimer
+                          ? 'border-accent bg-accent-soft text-accent font-semibold'
+                          : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
+                      }`}
+                    >
+                      مؤقّت تلقائي ({toArabicDigits(totalMinutes)} دقيقة)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUseTimer(false)}
+                      className={`text-right px-4 py-3 rounded-xl border text-sm transition-colors cursor-pointer ${
+                        !useTimer
+                          ? 'border-accent bg-accent-soft text-accent font-semibold'
+                          : 'border-border-hairline bg-canvas text-ink hover:border-accent/40'
+                      }`}
+                    >
+                      بدون وقت محدد
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {pool.length === 0 ? (
+                <div className="bg-gold-soft/70 rounded-xl p-5 space-y-3">
+                  <p className="text-sm font-semibold text-ink">
+                    لا توجد أسئلة اختيار من متعدد أو صح/خطأ متاحة حالياً لهذا الاختيار.
+                  </p>
                   <button
                     type="button"
-                    disabled={row.autoCount === 0}
-                    onClick={() => {
-                      const subItems = autoGradableInGrade.filter((q) => q.subjectId === row.id);
-                      if (subItems.length > 0) {
-                        setSubjectScope(row.id);
-                        startExam(shuffle(subItems));
-                      }
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg bg-surface-muted text-ink text-xs font-semibold hover:bg-accent hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
+                    onClick={() => onOpenAddQuestion(gradeId, subjectScope === 'all' ? undefined : subjectScope)}
+                    className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors cursor-pointer"
                   >
-                    اختبار سريع
+                    أضف سؤالاً لهذا الاختبار
                   </button>
                 </div>
-              ))}
-            </div>
-          </aside>
-        </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border-hairline">
+                  <p className="text-xs text-ink-muted tabular-nums">
+                    سيتم سحب {toArabicDigits(effectiveCount)} سؤال موضوعي قابل للتصحيح التلقائي
+                    {subjectScope === 'all' ? ' موزّعة بتوازن بين جميع المواد.' : '.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleStartFromCustom}
+                    className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-accent text-white text-sm sm:text-base font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    بدء الاختبار
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* Subject Coverage Matrix */}
+            <aside className="lg:col-span-5 bg-surface border border-border-hairline rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-border-hairline">
+                <h2 className="font-display text-lg font-bold text-ink">
+                  تغطية مواد {activeGrade?.shortName}
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  {TERM_LABELS[term]} · أسئلة التصحيح التلقائي مقارنةً بإجمالي بنك الصف
+                </p>
+              </div>
+              <div className="divide-y divide-border-hairline">
+                {subjectCoverage.map((row) => (
+                  <div key={row.id} className="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{row.subject?.name || row.id}</p>
+                      <p className="text-xs text-ink-muted tabular-nums">
+                        {toArabicDigits(row.autoCount)} للتصحيح التلقائي · {toArabicDigits(row.totalCount)} إجمالي
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={row.autoCount === 0}
+                      onClick={() => {
+                        const subItems = shuffle(autoGradableInGrade.filter((q) => q.subjectId === row.id));
+                        if (subItems.length > 0) {
+                          launchExam(
+                            subItems,
+                            {
+                              title: `اختبار سريع — ${row.subject?.name || row.id} (${activeGrade?.shortName || ''})`,
+                              subtitle: TERM_LABELS[term],
+                              category: 'custom',
+                              subjectScope: row.id,
+                              term,
+                              totalMarks: subItems.length * 2,
+                              durationMinutes: Math.max(5, subItems.length),
+                            },
+                            true,
+                            'end',
+                          );
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-surface-muted text-ink text-xs font-semibold hover:bg-accent hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
+                    >
+                      اختبار سريع
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          </div>
+        )}
       </div>
     );
   }
 
-  // ===================== PHASE 2: ACTIVE EXAM SHEET =====================
+  // ===================== PHASE 2: OFFICIAL EXAM PAPER =====================
   if (phase === 'active' && currentQuestion) {
     const answeredCount = examItems.filter((q) => answers[q.id] !== undefined).length;
     const unansweredCount = examItems.length - answeredCount;
@@ -534,46 +782,67 @@ export function ExamCenterView({
     const timerUrgent = useTimer && secondsLeft <= 60;
 
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Exam Control Strip */}
-        <div className="bg-surface border border-border-hairline rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span className="font-semibold text-ink">{activeGrade?.shortName}</span>
-            <span className="text-ink-muted tabular-nums">
-              أُجيب عن {toArabicDigits(answeredCount)} من {toArabicDigits(examItems.length)}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        {/* Authentic Official Exam Paper Header */}
+        <div className="bg-surface border border-border-hairline rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-hairline pb-3.5">
+            <div>
+              <p className="text-[11px] font-semibold text-accent">
+                محاكاة ورقة الامتحان الرسمية · إدارة الإدريسي التعليمية · العام الدراسي {ACADEMIC_YEAR}
+              </p>
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-ink mt-0.5">
+                {activeMeta.title}
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {useTimer && (
+                <span
+                  className={`inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums px-3.5 py-1.5 rounded-lg ${
+                    timerUrgent ? 'bg-danger-soft text-danger' : 'bg-surface-muted text-ink'
+                  }`}
+                >
+                  <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {formatClock(secondsLeft)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (unansweredCount > 0 && !confirmSubmit) {
+                    setConfirmSubmit(true);
+                  } else {
+                    finalizeExam(examItems, answers, activeMeta);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                تسليم الورقة والتصحيح
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-ink-muted">
+            <span>
+              اسم الطالب:{' '}
+              <strong className="text-ink">{activeStudent?.name || 'طالب زائر'}</strong>
+            </span>
+            <span>
+              الصف: <strong className="text-ink">{activeGrade?.name}</strong>
+            </span>
+            <span className="tabular-nums">
+              الدرجة الكلية: <strong className="text-ink">{toArabicDigits(activeMeta.totalMarks)} درجة</strong>
+            </span>
+            <span className="tabular-nums">
+              أُجيب عن <strong className="text-ink">{toArabicDigits(answeredCount)}</strong> من{' '}
+              <strong className="text-ink">{toArabicDigits(examItems.length)}</strong>
             </span>
             {flaggedCount > 0 && (
-              <span className="text-gold font-medium tabular-nums">
+              <span className="text-gold font-semibold tabular-nums">
                 معلّم للمراجعة: {toArabicDigits(flaggedCount)}
               </span>
             )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            {useTimer && (
-              <span
-                className={`inline-flex items-center gap-1.5 font-mono text-sm font-semibold tabular-nums px-3 py-1.5 rounded-lg ${
-                  timerUrgent ? 'bg-danger-soft text-danger' : 'bg-surface-muted text-ink'
-                }`}
-              >
-                <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {formatClock(secondsLeft)}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                if (unansweredCount > 0 && !confirmSubmit) {
-                  setConfirmSubmit(true);
-                } else {
-                  finalizeExam(examItems, answers);
-                }
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              تسليم وتصحيح تلقائي
-            </button>
           </div>
         </div>
 
@@ -581,7 +850,7 @@ export function ExamCenterView({
         {confirmSubmit && unansweredCount > 0 && (
           <div className="bg-gold-soft border border-gold/30 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-medium text-ink">
-              لديك {toArabicDigits(unansweredCount)} سؤال بدون إجابة. هل تريد تسليم الاختبار والتصحيح التلقائي الآن؟
+              لديك {toArabicDigits(unansweredCount)} سؤال بدون إجابة. هل تريد تسليم ورقة الامتحان والتصحيح الآن؟
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -593,7 +862,7 @@ export function ExamCenterView({
               </button>
               <button
                 type="button"
-                onClick={() => finalizeExam(examItems, answers)}
+                onClick={() => finalizeExam(examItems, answers, activeMeta)}
                 className="px-4 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent-hover transition-colors cursor-pointer"
               >
                 نعم، تسليم الآن
@@ -608,14 +877,18 @@ export function ExamCenterView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
                 <span className="font-mono font-semibold text-ink tabular-nums">
-                  {toArabicDigits(currentIdx + 1)} / {toArabicDigits(examItems.length)}
+                  السؤال {toArabicDigits(currentIdx + 1)} / {toArabicDigits(examItems.length)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold text-ink">{subject?.name || currentQuestion.subjectId}</span>
                 <span aria-hidden="true">·</span>
-                <span>{TERM_LABELS[currentQuestion.term]}</span>
-                <span aria-hidden="true">·</span>
                 <span>{TYPE_LABELS[currentQuestion.type]}</span>
+                {currentQuestion.unitTitle && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{currentQuestion.unitTitle}</span>
+                  </>
+                )}
               </div>
 
               <button
@@ -728,7 +1001,6 @@ export function ExamCenterView({
               </div>
             )}
 
-            {/* Instant Mode Explanation */}
             {gradingMode === 'instant' && isAnswered && (
               <div
                 className={`rounded-xl p-4 border space-y-1.5 ${
@@ -747,7 +1019,6 @@ export function ExamCenterView({
               </div>
             )}
 
-            {/* Prev / Next Navigation */}
             <div className="flex items-center justify-between pt-3 border-t border-border-hairline">
               <button
                 type="button"
@@ -773,11 +1044,11 @@ export function ExamCenterView({
                   type="button"
                   onClick={() => {
                     if (unansweredCount > 0 && !confirmSubmit) setConfirmSubmit(true);
-                    else finalizeExam(examItems, answers);
+                    else finalizeExam(examItems, answers, activeMeta);
                   }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors cursor-pointer"
                 >
-                  إنهاء والتصحيح التلقائي
+                  تسليم الورقة والتصحيح
                 </button>
               )}
             </div>
@@ -785,7 +1056,7 @@ export function ExamCenterView({
 
           {/* Numbered Exam Map */}
           <aside className="lg:col-span-4 bg-surface border border-border-hairline rounded-2xl p-5 space-y-4">
-            <h3 className="font-display text-base font-bold text-ink">خريطة أسئلة الاختبار</h3>
+            <h3 className="font-display text-base font-bold text-ink">ورقة الإجابة (خريطة الأسئلة)</h3>
             <div className="grid grid-cols-5 gap-2">
               {examItems.map((q, idx) => {
                 const answered = answers[q.id] !== undefined;
@@ -822,7 +1093,7 @@ export function ExamCenterView({
               onClick={() => setPhase('setup')}
               className="w-full py-2 rounded-lg text-xs font-semibold text-ink-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
             >
-              إلغاء الاختبار والعودة للإعدادات
+              إلغاء الامتحان والعودة للنماذج
             </button>
           </aside>
         </div>
@@ -830,15 +1101,15 @@ export function ExamCenterView({
     );
   }
 
-  // ===================== PHASE 3: AUTO-GRADED RESULT SHEET =====================
+  // ===================== PHASE 3: OFFICIAL RESULT CERTIFICATE =====================
   const total = examItems.length;
   const correctCount = examItems.filter((q) => checkAnswer(q, answers[q.id])).length;
   const unansweredList = examItems.filter((q) => answers[q.id] === undefined);
   const wrongList = examItems.filter((q) => answers[q.id] !== undefined && !checkAnswer(q, answers[q.id]));
   const percent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+  const earnedMarks = Math.round(((percent / 100) * activeMeta.totalMarks) * 2) / 2;
   const rating = getEgyptianRating(percent);
 
-  // Per-subject score breakdown
   const breakdownMap: Record<string, { total: number; correct: number }> = {};
   examItems.forEach((q) => {
     if (!breakdownMap[q.subjectId]) breakdownMap[q.subjectId] = { total: 0, correct: 0 };
@@ -866,19 +1137,24 @@ export function ExamCenterView({
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Score Header Card */}
+      {/* Formal Certificate Header */}
       <section className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-10 text-center space-y-5">
         <div className="w-14 h-14 rounded-full bg-accent-soft text-accent flex items-center justify-center mx-auto">
           <Trophy className="w-7 h-7" aria-hidden="true" />
         </div>
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-ink-muted">
-            نتيجة التصحيح التلقائي · {activeGrade?.name} ·{' '}
-            {subjectScope === 'all' ? 'اختبار شامل' : SUBJECT_MAP[subjectScope]?.name}
+          <p className="text-xs font-semibold text-accent">
+            شهادة نتيجة الاختبار · {activeMeta.title}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-ink tabular-nums">
-            {toArabicDigits(correctCount)} / {toArabicDigits(total)} ({toArabicDigits(percent)}٪)
+          <p className="text-sm font-semibold text-ink">
+            اسم الطالب: {activeStudent?.name || 'طالب زائر'} · {activeGrade?.name}
+          </p>
+          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-ink tabular-nums pt-1">
+            {toArabicDigits(earnedMarks)} / {toArabicDigits(activeMeta.totalMarks)} درجة ({toArabicDigits(percent)}٪)
           </h1>
+          <p className="text-xs text-ink-muted tabular-nums">
+            أجبت بشكل صحيح عن {toArabicDigits(correctCount)} من {toArabicDigits(total)} سؤال
+          </p>
           <div className="pt-1">
             <span className={`inline-block px-4 py-1.5 rounded-lg text-sm font-bold ${rating.toneClass}`}>
               التقدير: {rating.label}
@@ -917,7 +1193,19 @@ export function ExamCenterView({
           {retryItems.length > 0 && (
             <button
               type="button"
-              onClick={() => startExam(shuffle(retryItems))}
+              onClick={() =>
+                launchExam(
+                  shuffle(retryItems),
+                  {
+                    ...activeMeta,
+                    title: `إعادة الأخطاء — ${activeMeta.title}`,
+                    totalMarks: retryItems.length * 2,
+                    durationMinutes: Math.max(5, retryItems.length),
+                  },
+                  true,
+                  'instant',
+                )
+              }
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -929,14 +1217,14 @@ export function ExamCenterView({
             onClick={() => setPhase('setup')}
             className="px-5 py-2.5 rounded-lg bg-surface-muted text-ink text-sm font-semibold hover:bg-border-hairline transition-colors whitespace-nowrap cursor-pointer"
           >
-            اختبار جديد
+            العودة لنماذج الامتحانات
           </button>
           <button
             type="button"
             onClick={onOpenProgress}
             className="px-5 py-2.5 rounded-lg text-sm font-semibold text-accent hover:bg-accent-soft transition-colors whitespace-nowrap cursor-pointer"
           >
-            عرض سجل نتائجي
+            لوحة متابعة ولي الأمر
           </button>
         </div>
       </section>
@@ -973,7 +1261,7 @@ export function ExamCenterView({
       {/* Full Auto-Correction Answer Sheet */}
       <section className="bg-surface border border-border-hairline rounded-2xl overflow-hidden">
         <div className="px-6 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold text-ink">ورقة التصحيح التلقائي النموذجية</h2>
+          <h2 className="font-display text-lg font-bold text-ink">نموذج الإجابة والتصحيح التلقائي</h2>
           <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-lg">
             {[
               { id: 'all' as const, label: `الكل (${toArabicDigits(total)})` },

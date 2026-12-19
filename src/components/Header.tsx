@@ -1,13 +1,17 @@
-import { LogOut, User as UserIcon } from 'lucide-react';
+import { Info, LogOut, User as UserIcon, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { ActiveView } from '../types';
+import type { ActiveView, StudentProfile } from '../types';
 
 interface HeaderProps {
   activeView: ActiveView;
   onNavigate: (view: ActiveView) => void;
   user: User | null;
   authLoading: boolean;
+  activeStudent: StudentProfile | null;
+  studentsCount: number;
+  onOpenStudents: () => void;
+  onOpenAbout: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -17,10 +21,21 @@ const NAV_ITEMS: { id: ActiveView; label: string }[] = [
   { id: 'grades', label: 'الصفوف' },
   { id: 'bank', label: 'بنك الأسئلة' },
   { id: 'exams', label: 'الاختبارات' },
-  { id: 'progress', label: 'تقدمي' },
+  { id: 'progress', label: 'المتابعة' },
 ];
 
-export function Header({ activeView, onNavigate, user, authLoading, onSignIn, onSignOut }: HeaderProps) {
+export function Header({
+  activeView,
+  onNavigate,
+  user,
+  authLoading,
+  activeStudent,
+  studentsCount,
+  onOpenStudents,
+  onOpenAbout,
+  onSignIn,
+  onSignOut,
+}: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +49,9 @@ export function Header({ activeView, onNavigate, user, authLoading, onSignIn, on
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'حسابي';
+  const parentFirstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'ولي الأمر';
+  const activeLabel = activeStudent ? activeStudent.name.trim().split(/\s+/)[0] : parentFirstName;
+  const showAccountMenu = Boolean(user || activeStudent || studentsCount > 0);
 
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-border-hairline">
@@ -48,7 +65,7 @@ export function Header({ activeView, onNavigate, user, authLoading, onSignIn, on
           سؤال وجواب - الإدريسي
         </button>
 
-        {/* Zone 2: 4 concise single-line nav links */}
+        {/* Zone 2: 5 concise single-line nav links */}
         <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-7">
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
@@ -78,7 +95,7 @@ export function Header({ activeView, onNavigate, user, authLoading, onSignIn, on
         <div className="relative flex items-center shrink-0" ref={menuRef}>
           {authLoading ? (
             <div className="h-9 w-24 rounded-lg bg-surface-muted animate-pulse" aria-hidden="true" />
-          ) : user ? (
+          ) : showAccountMenu ? (
             <>
               <button
                 type="button"
@@ -87,16 +104,31 @@ export function Header({ activeView, onNavigate, user, authLoading, onSignIn, on
                 aria-expanded={menuOpen}
               >
                 <UserIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="max-w-[110px] truncate">{firstName}</span>
+                <span className="max-w-[110px] truncate">{activeLabel}</span>
               </button>
               {menuOpen && (
-                <div className="absolute left-0 top-12 w-56 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
+                <div className="absolute left-0 top-12 w-60 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
                   <div className="px-3 py-2 border-b border-border-hairline mb-1">
-                    <p className="text-sm font-semibold text-ink truncate">{user.displayName || firstName}</p>
-                    <p className="text-xs text-ink-muted truncate" dir="ltr">
-                      {user.email}
+                    <p className="text-sm font-semibold text-ink truncate">
+                      {activeStudent ? activeStudent.name : user?.displayName || parentFirstName}
+                    </p>
+                    <p className="text-xs text-ink-muted truncate" dir={user && !activeStudent ? 'ltr' : 'rtl'}>
+                      {activeStudent
+                        ? 'ملف الطالب النشط'
+                        : user?.email || 'حساب محلي على الجهاز'}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenStudents();
+                    }}
+                    className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
+                  >
+                    <Users className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />
+                    تبديل الطالب / ملفات الأبناء
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -105,19 +137,44 @@ export function Header({ activeView, onNavigate, user, authLoading, onSignIn, on
                     }}
                     className="w-full text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
                   >
-                    عرض سجل التقدم
+                    لوحة متابعة ولي الأمر
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      onSignOut();
+                      onOpenAbout();
                     }}
-                    className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    تسجيل الخروج
+                    <Info className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                    عن التطبيق والمطور
                   </button>
+                  <div className="border-t border-border-hairline my-1" />
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSignOut();
+                      }}
+                      className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      تسجيل الخروج
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSignIn();
+                      }}
+                      className="w-full text-right px-3 py-2 rounded-lg text-sm font-semibold text-accent hover:bg-accent-soft transition-colors cursor-pointer"
+                    >
+                      تسجيل دخول ولي الأمر (حفظ سحابي)
+                    </button>
+                  )}
                 </div>
               )}
             </>

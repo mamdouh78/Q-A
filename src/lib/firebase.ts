@@ -9,6 +9,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -25,15 +26,18 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  type ExamCategory,
   type GradeDefinition,
   type MasteryStatus,
   type QuestionProgress,
   type QuizAttempt,
+  type StudentProfile,
   type StudyQuestion,
   type TermFilter,
   type UserProfile,
   VALIDATION,
   generateDocId,
+  getProgressDocKey,
   sanitizeId,
 } from '../types';
 
@@ -164,6 +168,7 @@ export async function ensureUserProfile(user: User, defaultGradeId = 'grade-4p')
         displayName: data.displayName,
         selectedGradeId: data.selectedGradeId,
         selectedTerm: data.selectedTerm,
+        activeStudentId: typeof data.activeStudentId === 'string' ? data.activeStudentId : undefined,
       };
     }
 
@@ -190,7 +195,12 @@ export async function ensureUserProfile(user: User, defaultGradeId = 'grade-4p')
 
 export async function updateUserPreferences(
   uid: string,
-  updates: { displayName?: string; selectedGradeId?: string; selectedTerm?: TermFilter },
+  updates: {
+    displayName?: string;
+    selectedGradeId?: string;
+    selectedTerm?: TermFilter;
+    activeStudentId?: string | null;
+  },
 ): Promise<void> {
   const path = `users/${uid}`;
   try {
@@ -205,6 +215,11 @@ export async function updateUserPreferences(
     if (updates.selectedTerm !== undefined) {
       payload.selectedTerm = updates.selectedTerm;
     }
+    if (updates.activeStudentId !== undefined) {
+      payload.activeStudentId = updates.activeStudentId
+        ? sanitizeId(updates.activeStudentId, VALIDATION.maxShortIdLen)
+        : deleteField();
+    }
     await updateDoc(ref, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -212,6 +227,7 @@ export async function updateUserPreferences(
 }
 
 export async function loadUserStudyData(uid: string): Promise<{
+  students: StudentProfile[];
   customGrades: GradeDefinition[];
   customQuestions: StudyQuestion[];
   progressMap: Record<string, QuestionProgress>;
@@ -219,19 +235,35 @@ export async function loadUserStudyData(uid: string): Promise<{
 }> {
   const basePath = `users/${uid}`;
   try {
-    const [gradesSnap, questionsSnap, progressSnap, attemptsSnap] = await Promise.all([
+    const [studentsSnap, gradesSnap, questionsSnap, progressSnap, attemptsSnap] = await Promise.all([
+      getDocs(query(collection(db, basePath, 'students'), where('ownerId', '==', uid), limit(30))),
       getDocs(query(collection(db, basePath, 'customGrades'), where('ownerId', '==', uid), limit(40))),
       getDocs(query(collection(db, basePath, 'questions'), where('ownerId', '==', uid), limit(250))),
-      getDocs(query(collection(db, basePath, 'progress'), where('ownerId', '==', uid), limit(400))),
+      getDocs(query(collection(db, basePath, 'progress'), where('ownerId', '==', uid), limit(800))),
       getDocs(
         query(
           collection(db, basePath, 'quizAttempts'),
           where('ownerId', '==', uid),
           orderBy('createdAt', 'desc'),
-          limit(50),
+          limit(100),
         ),
       ),
     ]);
+
+    const students: StudentProfile[] = studentsSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId || uid),
+          name: String(data.name || ''),
+          gradeId: String(data.gradeId || 'grade-4p'),
+          note: typeof data.note === 'string' && data.note ? data.note : undefined,
+          createdAt: toMillis(data.createdAt),
+          updatedAt: toMillis(data.updatedAt),
+        };
+      })
+      .sort((a, b) => a.createdAt - b.createdAt);
 
     const customGrades: GradeDefinition[] = gradesSnap.docs.map((d, idx) => {
       const data = d.data();
@@ -279,6 +311,7 @@ export async function loadUserStudyData(uid: string): Promise<{
       progressMap[d.id] = {
         ownerId: data.ownerId,
         questionId: data.questionId,
+        studentId: typeof data.studentId === 'string' ? data.studentId : undefined,
         gradeId: data.gradeId,
         subjectId: data.subjectId,
         bookmarked: Boolean(data.bookmarked),
@@ -294,6 +327,10 @@ export async function loadUserStudyData(uid: string): Promise<{
       return {
         id: d.id,
         ownerId: data.ownerId,
+        studentId: typeof data.studentId === 'string' ? data.studentId : undefined,
+        studentName: typeof data.studentName === 'string' ? data.studentName : undefined,
+        examTitle: typeof data.examTitle === 'string' ? data.examTitle : undefined,
+        examCategory: data.examCategory === 'midyear' || data.examCategory === 'custom' ? data.examCategory : undefined,
         gradeId: data.gradeId,
         subjectId: data.subjectId,
         term: data.term,
@@ -304,9 +341,63 @@ export async function loadUserStudyData(uid: string): Promise<{
       };
     });
 
-    return { customGrades, customQuestions, progressMap, quizAttempts };
+    return { students, customGrades, customQuestions, progressMap, quizAttempts };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, basePath);
+  }
+}
+
+export async function saveStudentProfile(
+  uid: string,
+  input: { name: string; gradeId: string; note?: string },
+  existingId?: string,
+): Promise<StudentProfile> {
+  const studentId = existingId ? sanitizeId(existingId, VALIDATION.maxShortIdLen) : generateDocId('st');
+  const path = `users/${uid}/students/${studentId}`;
+  const name = clampStr(input.name, VALIDATION.studentNameMax);
+  const gradeId = sanitizeId(input.gradeId, VALIDATION.maxShortIdLen);
+  const note = clampStr(input.note, VALIDATION.studentNoteMax);
+
+  const payload: Record<string, unknown> = {
+    name,
+    gradeId,
+    updatedAt: serverTimestamp(),
+  };
+  if (note) payload.note = note;
+
+  try {
+    const ref = doc(db, 'users', uid, 'students', studentId);
+    if (existingId) {
+      if (!note) payload.note = deleteField();
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        ownerId: uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return {
+      id: studentId,
+      ownerId: uid,
+      name,
+      gradeId,
+      note: note || undefined,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function removeStudentProfile(uid: string, studentId: string): Promise<void> {
+  const cleanId = sanitizeId(studentId, VALIDATION.maxShortIdLen);
+  const path = `users/${uid}/students/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'students', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -461,35 +552,36 @@ export async function upsertQuestionProgress(
   progress: QuestionProgress,
   isNew: boolean,
 ): Promise<void> {
-  const qId = sanitizeId(progress.questionId, VALIDATION.maxIdLen);
-  const path = `users/${uid}/progress/${qId}`;
+  const qId = sanitizeId(progress.questionId, 80);
+  const studentId = progress.studentId ? sanitizeId(progress.studentId, 40) : undefined;
+  const docKey = getProgressDocKey(qId, studentId);
+  const path = `users/${uid}/progress/${docKey}`;
   const attemptsCount = Math.min(Math.max(0, Math.floor(progress.attemptsCount)), 100000);
   const correctCount = Math.min(Math.max(0, Math.floor(progress.correctCount)), attemptsCount);
 
-  const ref = doc(db, 'users', uid, 'progress', qId);
+  const ref = doc(db, 'users', uid, 'progress', docKey);
   try {
+    const basePayload: Record<string, unknown> = {
+      gradeId: sanitizeId(progress.gradeId, VALIDATION.maxShortIdLen),
+      subjectId: sanitizeId(progress.subjectId, VALIDATION.maxShortIdLen),
+      bookmarked: Boolean(progress.bookmarked),
+      mastery: progress.mastery,
+      attemptsCount,
+      correctCount,
+      updatedAt: serverTimestamp(),
+    };
+    if (studentId) {
+      basePayload.studentId = studentId;
+    }
+
     if (isNew) {
       await setDoc(ref, {
+        ...basePayload,
         ownerId: uid,
         questionId: qId,
-        gradeId: sanitizeId(progress.gradeId, VALIDATION.maxShortIdLen),
-        subjectId: sanitizeId(progress.subjectId, VALIDATION.maxShortIdLen),
-        bookmarked: Boolean(progress.bookmarked),
-        mastery: progress.mastery,
-        attemptsCount,
-        correctCount,
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(ref, {
-        gradeId: sanitizeId(progress.gradeId, VALIDATION.maxShortIdLen),
-        subjectId: sanitizeId(progress.subjectId, VALIDATION.maxShortIdLen),
-        bookmarked: Boolean(progress.bookmarked),
-        mastery: progress.mastery,
-        attemptsCount,
-        correctCount,
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(ref, basePayload);
     }
   } catch (error) {
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
@@ -504,6 +596,10 @@ export async function recordQuizAttempt(
     term: TermFilter;
     totalQuestions: number;
     correctAnswers: number;
+    studentId?: string;
+    studentName?: string;
+    examTitle?: string;
+    examCategory?: ExamCategory;
   },
 ): Promise<QuizAttempt> {
   const attemptId = generateDocId('qa');
@@ -513,21 +609,34 @@ export async function recordQuizAttempt(
   const scorePercent = Math.round((correctAnswers / totalQuestions) * 100);
   const gradeId = sanitizeId(input.gradeId, VALIDATION.maxShortIdLen);
   const subjectId = sanitizeId(input.subjectId, VALIDATION.maxShortIdLen);
+  const studentId = input.studentId ? sanitizeId(input.studentId, VALIDATION.maxShortIdLen) : undefined;
+  const studentName = input.studentName ? clampStr(input.studentName, VALIDATION.studentNameMax) : undefined;
+  const examTitle = input.examTitle ? clampStr(input.examTitle, VALIDATION.examTitleMax) : undefined;
+
+  const payload: Record<string, unknown> = {
+    ownerId: uid,
+    gradeId,
+    subjectId,
+    term: input.term,
+    totalQuestions,
+    correctAnswers,
+    scorePercent,
+    createdAt: serverTimestamp(),
+  };
+  if (studentId) payload.studentId = studentId;
+  if (studentName) payload.studentName = studentName;
+  if (examTitle) payload.examTitle = examTitle;
+  if (input.examCategory) payload.examCategory = input.examCategory;
 
   try {
-    await setDoc(doc(db, 'users', uid, 'quizAttempts', attemptId), {
-      ownerId: uid,
-      gradeId,
-      subjectId,
-      term: input.term,
-      totalQuestions,
-      correctAnswers,
-      scorePercent,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'users', uid, 'quizAttempts', attemptId), payload);
     return {
       id: attemptId,
       ownerId: uid,
+      studentId,
+      studentName,
+      examTitle,
+      examCategory: input.examCategory,
       gradeId,
       subjectId,
       term: input.term,

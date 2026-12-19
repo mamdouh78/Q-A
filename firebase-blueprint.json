@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Student study profile and preferences without storing PII emails directly.",
+      "description": "Parent/main account study preferences without storing PII emails directly.",
       "type": "object",
       "properties": {
         "uid": {
@@ -26,6 +26,12 @@
           "type": "string",
           "enum": ["all", "term1", "term2"]
         },
+        "activeStudentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -36,6 +42,43 @@
         }
       },
       "required": ["uid", "displayName", "selectedGradeId", "selectedTerm", "createdAt", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Child student profile managed under a parent account so each child logs in by name and is tracked individually.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "gradeId", "createdAt", "updatedAt"]
     },
     "CustomGrade": {
       "title": "CustomGrade",
@@ -154,7 +197,7 @@
     },
     "QuestionProgress": {
       "title": "QuestionProgress",
-      "description": "Per-question mastery, bookmark, and attempt stats for a signed-in student.",
+      "description": "Per-question mastery, bookmark, and attempt stats for a signed-in parent account or child profile.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -167,6 +210,12 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "gradeId": {
@@ -203,7 +252,7 @@
     },
     "QuizAttempt": {
       "title": "QuizAttempt",
-      "description": "Immutable record of a completed interactive quiz session.",
+      "description": "Immutable record of a completed interactive quiz or mid-year exam session linked optionally to a child student.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -211,6 +260,25 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "examTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "examCategory": {
+          "type": "string",
+          "enum": ["custom", "midyear"]
         },
         "gradeId": {
           "type": "string",
@@ -248,7 +316,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-only user profile preferences."
+      "description": "Owner-only parent account profile preferences."
+    },
+    "/users/{userId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Child student profiles tracked under the parent account."
     },
     "/users/{userId}/customGrades/{gradeId}": {
       "schema": { "$ref": "#/entities/CustomGrade" },
@@ -260,11 +332,11 @@
     },
     "/users/{userId}/progress/{questionId}": {
       "schema": { "$ref": "#/entities/QuestionProgress" },
-      "description": "Per-question mastery and bookmark state."
+      "description": "Per-question mastery and bookmark state per account or child profile."
     },
     "/users/{userId}/quizAttempts/{attemptId}": {
       "schema": { "$ref": "#/entities/QuizAttempt" },
-      "description": "Immutable quiz attempt history records."
+      "description": "Immutable quiz and mid-year exam attempt history records."
     }
   }
 }

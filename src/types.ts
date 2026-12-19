@@ -6,6 +6,7 @@ export type MasteryStatus = 'new' | 'review' | 'learning' | 'mastered';
 export type StageId = 'lower_primary' | 'upper_primary' | 'preparatory' | 'custom';
 export type ActiveView = 'home' | 'grades' | 'bank' | 'exams' | 'progress';
 export type StudyMode = 'qa' | 'flashcards' | 'quiz';
+export type ExamCategory = 'custom' | 'midyear';
 
 export interface GradeDefinition {
   id: string;
@@ -46,14 +47,40 @@ export interface StudyQuestion {
   explanation?: string;
   hint?: string;
   isCustom?: boolean;
+  isMidyear?: boolean;
   ownerId?: string;
   createdAt?: string | number;
   updatedAt?: string | number;
 }
 
+export interface ExamPaperDefinition {
+  id: string;
+  title: string;
+  subtitle: string;
+  gradeId: string;
+  subjectId: string; // 'all' for comprehensive multi-subject mid-year exam
+  term: StudyTerm;
+  category: ExamCategory;
+  durationMinutes: number;
+  totalMarks: number;
+  questionIds?: string[]; // explicit curated question set when provided
+  targetCount: number;
+}
+
+export interface StudentProfile {
+  id: string;
+  ownerId: string;
+  name: string;
+  gradeId: string;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface QuestionProgress {
   ownerId: string;
   questionId: string;
+  studentId?: string;
   gradeId: string;
   subjectId: string;
   bookmarked: boolean;
@@ -66,6 +93,10 @@ export interface QuestionProgress {
 export interface QuizAttempt {
   id: string;
   ownerId: string;
+  studentId?: string;
+  studentName?: string;
+  examTitle?: string;
+  examCategory?: ExamCategory;
   gradeId: string;
   subjectId: string;
   term: TermFilter;
@@ -80,6 +111,7 @@ export interface UserProfile {
   displayName: string;
   selectedGradeId: string;
   selectedTerm: TermFilter;
+  activeStudentId?: string;
 }
 
 /**
@@ -91,6 +123,10 @@ export const VALIDATION = {
   maxShortIdLen: 64,
   displayNameMin: 1,
   displayNameMax: 80,
+  studentNameMin: 1,
+  studentNameMax: 60,
+  studentNoteMax: 120,
+  examTitleMax: 120,
   gradeNameMin: 2,
   gradeNameMax: 80,
   stageLabelMin: 2,
@@ -118,4 +154,11 @@ export function generateDocId(prefix: string): string {
   const cleanPrefix = sanitizeId(prefix, 24);
   const rand = Math.random().toString(36).slice(2, 10);
   return `${cleanPrefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+export function getProgressDocKey(questionId: string, studentId?: string): string {
+  const cleanQ = sanitizeId(questionId, 80);
+  if (!studentId) return cleanQ;
+  const cleanS = sanitizeId(studentId, 40);
+  return `${cleanS}__${cleanQ}`.slice(0, VALIDATION.maxIdLen);
 }

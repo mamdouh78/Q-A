@@ -1,5 +1,6 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AboutModal, DEVELOPER_INFO } from './components/AboutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExamCenterView } from './components/ExamCenterView';
 import { GradesView } from './components/GradesView';
@@ -9,9 +10,11 @@ import { GradeModal, QuestionModal } from './components/Modals';
 import { OfflineBanner } from './components/OfflineBanner';
 import { OfflineCenterModal, PrintableQuestionSheet } from './components/OfflineCenterModal';
 import { ProgressView } from './components/ProgressView';
+import { StudentSwitcherModal } from './components/StudentModal';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
 import { BUILT_IN_GRADES } from './data/grades';
+import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
 import { saveOfflineSnapshot, type ImportedQuestionInput } from './lib/offlineExport';
 import {
@@ -21,8 +24,10 @@ import {
   recordQuizAttempt,
   removeCustomGrade,
   removeCustomQuestion,
+  removeStudentProfile,
   saveCustomGrade,
   saveCustomQuestion,
+  saveStudentProfile,
   signInWithGoogle,
   signOutUser,
   testConnection,
@@ -31,18 +36,23 @@ import {
 } from './lib/firebase';
 import {
   type ActiveView,
+  type ExamCategory,
   type GradeDefinition,
   type MasteryStatus,
   type QuestionProgress,
   type QuizAttempt,
+  type StudentProfile,
   type StudyQuestion,
   type TermFilter,
   generateDocId,
+  getProgressDocKey,
 } from './types';
 
 const GUEST_STORAGE_KEY = 'mishkah_egypt_2026_guest_v1';
 
 interface GuestStore {
+  students: StudentProfile[];
+  activeStudentId: string | null;
   customGrades: GradeDefinition[];
   customQuestions: StudyQuestion[];
   progressMap: Record<string, QuestionProgress>;
@@ -56,6 +66,8 @@ function loadGuestStore(): GuestStore {
     const raw = localStorage.getItem(GUEST_STORAGE_KEY);
     if (!raw) {
       return {
+        students: [],
+        activeStudentId: null,
         customGrades: [],
         customQuestions: [],
         progressMap: {},
@@ -66,6 +78,8 @@ function loadGuestStore(): GuestStore {
     }
     const parsed = JSON.parse(raw) as Partial<GuestStore>;
     return {
+      students: Array.isArray(parsed.students) ? parsed.students : [],
+      activeStudentId: typeof parsed.activeStudentId === 'string' ? parsed.activeStudentId : null,
       customGrades: Array.isArray(parsed.customGrades) ? parsed.customGrades : [],
       customQuestions: Array.isArray(parsed.customQuestions) ? parsed.customQuestions : [],
       progressMap: parsed.progressMap && typeof parsed.progressMap === 'object' ? parsed.progressMap : {},
@@ -76,6 +90,8 @@ function loadGuestStore(): GuestStore {
     };
   } catch {
     return {
+      students: [],
+      activeStudentId: null,
       customGrades: [],
       customQuestions: [],
       progressMap: {},
@@ -106,9 +122,12 @@ function AlIdrisiApp() {
   const [presetReviewOnly, setPresetReviewOnly] = useState(false);
   const [workspaceKey, setWorkspaceKey] = useState(0);
 
+  const [students, setStudents] = useState<StudentProfile[]>([]);
+  const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
   const [customGrades, setCustomGrades] = useState<GradeDefinition[]>([]);
   const [customQuestions, setCustomQuestions] = useState<StudyQuestion[]>([]);
-  const [progressMap, setProgressMap] = useState<Record<string, QuestionProgress>>({});
+  // Raw docs keyed by progressDocKey (studentId__questionId or questionId)
+  const [allProgressDocs, setAllProgressDocs] = useState<Record<string, QuestionProgress>>({});
   const [quizAttempts, setQuizAttempts] = useState<QuizAttempt[]>([]);
 
   const [questionModalOpen, setQuestionModalOpen] = useState(false);
@@ -116,6 +135,8 @@ function AlIdrisiApp() {
   const [questionModalSubjectId, setQuestionModalSubjectId] = useState<string | undefined>(undefined);
   const [editingQuestion, setEditingQuestion] = useState<StudyQuestion | null>(null);
   const [gradeModalOpen, setGradeModalOpen] = useState(false);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [printPayload, setPrintPayload] = useState<{ questions: StudyQuestion[]; title: string }>({
     questions: [],
@@ -148,9 +169,15 @@ function AlIdrisiApp() {
           const data = await loadUserStudyData(currentUser.uid);
           setSelectedGradeId(profile.selectedGradeId || 'grade-4p');
           setSelectedTerm(profile.selectedTerm || 'all');
+          setStudents(data.students);
+          const validActive =
+            profile.activeStudentId && data.students.some((s) => s.id === profile.activeStudentId)
+              ? profile.activeStudentId
+              : data.students[0]?.id || null;
+          setActiveStudentId(validActive);
           setCustomGrades(data.customGrades);
           setCustomQuestions(data.customQuestions);
-          setProgressMap(data.progressMap);
+          setAllProgressDocs(data.progressMap);
           setQuizAttempts(data.quizAttempts);
         } catch (err) {
           console.error(err);
@@ -160,9 +187,15 @@ function AlIdrisiApp() {
         }
       } else {
         const guest = loadGuestStore();
+        setStudents(guest.students);
+        setActiveStudentId(
+          guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
+            ? guest.activeStudentId
+            : null,
+        );
         setCustomGrades(guest.customGrades);
         setCustomQuestions(guest.customQuestions);
-        setProgressMap(guest.progressMap);
+        setAllProgressDocs(guest.progressMap);
         setQuizAttempts(guest.quizAttempts);
         setSelectedGradeId(guest.selectedGradeId);
         setSelectedTerm(guest.selectedTerm);
@@ -175,18 +208,54 @@ function AlIdrisiApp() {
   useEffect(() => {
     if (authLoading || user) return;
     saveGuestStore({
+      students,
+      activeStudentId,
       customGrades,
       customQuestions,
-      progressMap,
+      progressMap: allProgressDocs,
       quizAttempts,
       selectedGradeId,
       selectedTerm,
     });
-  }, [authLoading, user, customGrades, customQuestions, progressMap, quizAttempts, selectedGradeId, selectedTerm]);
+  }, [
+    authLoading,
+    user,
+    students,
+    activeStudentId,
+    customGrades,
+    customQuestions,
+    allProgressDocs,
+    quizAttempts,
+    selectedGradeId,
+    selectedTerm,
+  ]);
+
+  const activeStudent = useMemo(
+    () => students.find((s) => s.id === activeStudentId) || null,
+    [students, activeStudentId],
+  );
+
+  // Derive progressMap keyed by questionId for the currently active student (or general account)
+  const progressMap = useMemo(() => {
+    const map: Record<string, QuestionProgress> = {};
+    Object.values(allProgressDocs).forEach((doc) => {
+      if (activeStudentId) {
+        if (doc.studentId === activeStudentId) map[doc.questionId] = doc;
+      } else if (!doc.studentId) {
+        map[doc.questionId] = doc;
+      }
+    });
+    return map;
+  }, [allProgressDocs, activeStudentId]);
 
   const allGrades = useMemo(() => [...BUILT_IN_GRADES, ...customGrades], [customGrades]);
   const allQuestions = useMemo(
-    () => [...customQuestions, ...BUILT_IN_QUESTIONS, ...EXTRA_CURRICULUM_QUESTIONS],
+    () => [
+      ...customQuestions,
+      ...MIDYEAR_EXAM_QUESTIONS,
+      ...BUILT_IN_QUESTIONS,
+      ...EXTRA_CURRICULUM_QUESTIONS,
+    ],
     [customQuestions],
   );
   const masteredCount = useMemo(
@@ -197,7 +266,7 @@ function AlIdrisiApp() {
   const handleSignIn = async () => {
     try {
       await signInWithGoogle();
-      showToast('تم تسجيل الدخول وتفعيل الحفظ السحابي بنجاح.');
+      showToast('تم تسجيل دخول ولي الأمر وتفعيل الحفظ السحابي.');
     } catch (err) {
       console.error(err);
       showToast('تم إلغاء تسجيل الدخول أو تعذّر الاتصال.', 'error');
@@ -225,6 +294,74 @@ function AlIdrisiApp() {
     if (user) {
       updateUserPreferences(user.uid, { selectedTerm: term }).catch(() => {});
     }
+  };
+
+  const handleSelectStudent = (studentId: string | null) => {
+    setActiveStudentId(studentId);
+    const chosen = students.find((s) => s.id === studentId);
+    if (chosen) {
+      setSelectedGradeId(chosen.gradeId);
+      showToast(`تم الدخول باسم الطالب: ${chosen.name}`);
+    } else {
+      showToast('تم التبديل إلى وضع ولي الأمر العام.');
+    }
+    if (user) {
+      updateUserPreferences(user.uid, {
+        activeStudentId: studentId,
+        ...(chosen ? { selectedGradeId: chosen.gradeId } : {}),
+      }).catch(() => {});
+    }
+  };
+
+  const handleSaveStudent = async (
+    input: { name: string; gradeId: string; note?: string },
+    existingId?: string,
+  ): Promise<StudentProfile> => {
+    setSaving(true);
+    try {
+      if (user) {
+        const saved = await saveStudentProfile(user.uid, input, existingId);
+        setStudents((prev) =>
+          existingId ? prev.map((s) => (s.id === existingId ? saved : s)) : [...prev, saved],
+        );
+        showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${saved.name} بنجاح.`);
+        return saved;
+      }
+      const localSt: StudentProfile = {
+        id: existingId || generateDocId('st'),
+        ownerId: 'guest',
+        name: input.name,
+        gradeId: input.gradeId,
+        note: input.note,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      setStudents((prev) =>
+        existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
+      );
+      showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
+      return localSt;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteStudent = async (studentId: string) => {
+    setStudents((prev) => prev.filter((s) => s.id !== studentId));
+    if (activeStudentId === studentId) {
+      setActiveStudentId(null);
+      if (user) updateUserPreferences(user.uid, { activeStudentId: null }).catch(() => {});
+    }
+    if (user) {
+      try {
+        await removeStudentProfile(user.uid, studentId);
+      } catch (err) {
+        console.error(err);
+        showToast('تعذّر حذف ملف الطالب من السحابة.', 'error');
+        return;
+      }
+    }
+    showToast('تم حذف ملف الطالب.');
   };
 
   const openWorkspaceForGrade = (gradeId: string) => {
@@ -258,9 +395,13 @@ function AlIdrisiApp() {
     q: StudyQuestion,
     mutate: (prev: QuestionProgress | undefined) => QuestionProgress,
   ) => {
-    const existing = progressMap[q.id];
+    const docKey = getProgressDocKey(q.id, activeStudentId || undefined);
+    const existing = allProgressDocs[docKey];
     const next = mutate(existing);
-    setProgressMap((prev) => ({ ...prev, [q.id]: next }));
+    if (activeStudentId) {
+      next.studentId = activeStudentId;
+    }
+    setAllProgressDocs((prev) => ({ ...prev, [docKey]: next }));
 
     if (user) {
       try {
@@ -276,6 +417,7 @@ function AlIdrisiApp() {
     updateProgress(q, (prev) => ({
       ownerId: user?.uid || 'guest',
       questionId: q.id,
+      studentId: activeStudentId || undefined,
       gradeId: q.gradeId,
       subjectId: q.subjectId,
       bookmarked: !prev?.bookmarked,
@@ -290,6 +432,7 @@ function AlIdrisiApp() {
     updateProgress(q, (prev) => ({
       ownerId: user?.uid || 'guest',
       questionId: q.id,
+      studentId: activeStudentId || undefined,
       gradeId: q.gradeId,
       subjectId: q.subjectId,
       bookmarked: prev?.bookmarked || false,
@@ -308,6 +451,7 @@ function AlIdrisiApp() {
       return {
         ownerId: user?.uid || 'guest',
         questionId: q.id,
+        studentId: activeStudentId || undefined,
         gradeId: q.gradeId,
         subjectId: q.subjectId,
         bookmarked: prev?.bookmarked || false,
@@ -325,6 +469,7 @@ function AlIdrisiApp() {
     term: TermFilter,
     total: number,
     correct: number,
+    meta?: { examTitle?: string; examCategory?: ExamCategory },
   ) => {
     if (total <= 0) return;
     const scorePercent = Math.round((correct / total) * 100);
@@ -336,6 +481,10 @@ function AlIdrisiApp() {
           term,
           totalQuestions: total,
           correctAnswers: correct,
+          studentId: activeStudent?.id,
+          studentName: activeStudent?.name,
+          examTitle: meta?.examTitle,
+          examCategory: meta?.examCategory,
         });
         setQuizAttempts((prev) => [saved, ...prev]);
       } catch (err) {
@@ -345,6 +494,10 @@ function AlIdrisiApp() {
       const localAttempt: QuizAttempt = {
         id: generateDocId('la'),
         ownerId: 'guest',
+        studentId: activeStudent?.id,
+        studentName: activeStudent?.name,
+        examTitle: meta?.examTitle,
+        examCategory: meta?.examCategory,
         gradeId,
         subjectId,
         term,
@@ -353,7 +506,7 @@ function AlIdrisiApp() {
         scorePercent,
         createdAt: Date.now(),
       };
-      setQuizAttempts((prev) => [localAttempt, ...prev].slice(0, 50));
+      setQuizAttempts((prev) => [localAttempt, ...prev].slice(0, 100));
     }
   };
 
@@ -483,213 +636,278 @@ function AlIdrisiApp() {
 
   return (
     <>
-    <div id="app-shell" className="min-h-screen flex flex-col bg-canvas text-ink">
-      <Header
-        activeView={activeView}
-        onNavigate={(v) => {
-          setActiveView(v);
-          if (v === 'bank') {
-            setPresetBookmarkedOnly(false);
-            setPresetReviewOnly(false);
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        user={user}
-        authLoading={authLoading}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-      />
-
-      {dataLoading && (
-        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
-          <p className="text-xs text-ink-muted">جارٍ تحميل بياناتك المحفوظة...</p>
-        </div>
-      )}
-
-      <main className="flex-1">
-        {activeView === 'home' && (
-          <HomeView
-            grades={allGrades}
-            questions={allQuestions}
-            masteredCount={masteredCount}
-            selectedGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
-            onSelectGradeAndStudy={openWorkspaceForGrade}
-            onOpenGrades={() => setActiveView('grades')}
-            onOpenExams={() => {
-              setActiveView('exams');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenOfflineCenter={() => setOfflineModalOpen(true)}
-            onOpenAddQuestion={() => {
-              setEditingQuestion(null);
-              setQuestionModalGradeId(selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId);
-              setQuestionModalSubjectId(undefined);
-              setQuestionModalOpen(true);
-            }}
-          />
-        )}
-
-        {activeView === 'grades' && (
-          <GradesView
-            grades={allGrades}
-            questions={allQuestions}
-            progressMap={progressMap}
-            onSelectGrade={openWorkspaceForGrade}
-            onStartGradeExam={(gradeId) => {
-              handleChangeGrade(gradeId);
-              setActiveView('exams');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenAddGrade={() => setGradeModalOpen(true)}
-            onDeleteCustomGrade={handleDeleteCustomGrade}
-          />
-        )}
-
-        {activeView === 'exams' && (
-          <ExamCenterView
-            grades={allGrades}
-            questions={allQuestions}
-            defaultGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
-            onChangeGrade={handleChangeGrade}
-            onRecordAnswer={handleRecordQuizAnswer}
-            onFinishExam={handleFinishQuiz}
-            onOpenProgress={() => {
-              setActiveView('progress');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenAddQuestion={(gId, sId) => {
-              setEditingQuestion(null);
-              setQuestionModalGradeId(gId);
-              setQuestionModalSubjectId(sId);
-              setQuestionModalOpen(true);
-            }}
-          />
-        )}
-
-        {activeView === 'bank' && (
-          <StudyWorkspace
-            key={workspaceKey}
-            grades={allGrades}
-            questions={allQuestions}
-            progressMap={progressMap}
-            selectedGradeId={selectedGradeId}
-            selectedTerm={selectedTerm}
-            initialBookmarkedOnly={presetBookmarkedOnly}
-            initialReviewOnly={presetReviewOnly}
-            onChangeGrade={handleChangeGrade}
-            onChangeTerm={handleChangeTerm}
-            onToggleBookmark={handleToggleBookmark}
-            onSetMastery={handleSetMastery}
-            onRecordQuizAnswer={handleRecordQuizAnswer}
-            onFinishQuiz={handleFinishQuiz}
-            onOpenAddQuestion={(gId, sId) => {
-              setEditingQuestion(null);
-              setQuestionModalGradeId(gId);
-              setQuestionModalSubjectId(sId);
-              setQuestionModalOpen(true);
-            }}
-            onOpenOfflineCenter={() => setOfflineModalOpen(true)}
-            onEditQuestion={(q) => {
-              setEditingQuestion(q);
-              setQuestionModalGradeId(q.gradeId);
-              setQuestionModalSubjectId(q.subjectId);
-              setQuestionModalOpen(true);
-            }}
-            onDeleteQuestion={handleDeleteQuestion}
-            onClearPresetFilters={() => {
+      <div id="app-shell" className="min-h-screen flex flex-col bg-canvas text-ink">
+        <Header
+          activeView={activeView}
+          onNavigate={(v) => {
+            setActiveView(v);
+            if (v === 'bank') {
               setPresetBookmarkedOnly(false);
               setPresetReviewOnly(false);
-            }}
-          />
-        )}
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          user={user}
+          authLoading={authLoading}
+          activeStudent={activeStudent}
+          studentsCount={students.length}
+          onOpenStudents={() => setStudentModalOpen(true)}
+          onOpenAbout={() => setAboutModalOpen(true)}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
+        />
 
-        {activeView === 'progress' && (
-          <ProgressView
-            grades={allGrades}
-            questions={allQuestions}
-            progressMap={progressMap}
-            quizAttempts={quizAttempts}
-            isSignedIn={Boolean(user)}
-            onSignIn={handleSignIn}
-            onOpenGrade={openWorkspaceForGrade}
-            onOpenBookmarked={handleOpenBookmarked}
-            onOpenReview={handleOpenReview}
-          />
-        )}
-      </main>
-
-      <footer className="border-t border-border-hairline mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted">
-          <p>سؤال وجواب - الإدريسي · بنك أسئلة المنهج المصري للعام الدراسي ٢٠٢٦/٢٠٢٧</p>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setOfflineModalOpen(true)}
-              className="font-semibold text-accent hover:text-accent-hover transition-colors cursor-pointer whitespace-nowrap"
-            >
-              تثبيت التطبيق · تحميل الأسئلة وأوفلاين
-            </button>
-            <span>
-              {user
-                ? 'محفوظ في حسابك السحابي'
-                : 'محفوظ محلياً على جهازك'}
-            </span>
+        {dataLoading && (
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
+            <p className="text-xs text-ink-muted">جارٍ تحميل بيانات حسابك والأبناء...</p>
           </div>
-        </div>
-      </footer>
+        )}
 
-      <QuestionModal
-        open={questionModalOpen}
+        <main className="flex-1">
+          {activeView === 'home' && (
+            <HomeView
+              grades={allGrades}
+              questions={allQuestions}
+              masteredCount={masteredCount}
+              selectedGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
+              activeStudent={activeStudent}
+              onOpenStudents={() => setStudentModalOpen(true)}
+              onSelectGradeAndStudy={openWorkspaceForGrade}
+              onOpenGrades={() => setActiveView('grades')}
+              onOpenExams={() => {
+                setActiveView('exams');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenOfflineCenter={() => setOfflineModalOpen(true)}
+              onOpenAddQuestion={() => {
+                setEditingQuestion(null);
+                setQuestionModalGradeId(selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId);
+                setQuestionModalSubjectId(undefined);
+                setQuestionModalOpen(true);
+              }}
+              onOpenAbout={() => setAboutModalOpen(true)}
+            />
+          )}
+
+          {activeView === 'grades' && (
+            <GradesView
+              grades={allGrades}
+              questions={allQuestions}
+              progressMap={progressMap}
+              onSelectGrade={openWorkspaceForGrade}
+              onStartGradeExam={(gradeId) => {
+                handleChangeGrade(gradeId);
+                setActiveView('exams');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenAddGrade={() => setGradeModalOpen(true)}
+              onDeleteCustomGrade={handleDeleteCustomGrade}
+            />
+          )}
+
+          {activeView === 'exams' && (
+            <ExamCenterView
+              grades={allGrades}
+              questions={allQuestions}
+              defaultGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
+              activeStudent={activeStudent}
+              onOpenStudents={() => setStudentModalOpen(true)}
+              onChangeGrade={handleChangeGrade}
+              onRecordAnswer={handleRecordQuizAnswer}
+              onFinishExam={handleFinishQuiz}
+              onOpenProgress={() => {
+                setActiveView('progress');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenAddQuestion={(gId, sId) => {
+                setEditingQuestion(null);
+                setQuestionModalGradeId(gId);
+                setQuestionModalSubjectId(sId);
+                setQuestionModalOpen(true);
+              }}
+            />
+          )}
+
+          {activeView === 'bank' && (
+            <StudyWorkspace
+              key={workspaceKey}
+              grades={allGrades}
+              questions={allQuestions}
+              progressMap={progressMap}
+              selectedGradeId={selectedGradeId}
+              selectedTerm={selectedTerm}
+              initialBookmarkedOnly={presetBookmarkedOnly}
+              initialReviewOnly={presetReviewOnly}
+              onChangeGrade={handleChangeGrade}
+              onChangeTerm={handleChangeTerm}
+              onToggleBookmark={handleToggleBookmark}
+              onSetMastery={handleSetMastery}
+              onRecordQuizAnswer={handleRecordQuizAnswer}
+              onFinishQuiz={handleFinishQuiz}
+              onOpenAddQuestion={(gId, sId) => {
+                setEditingQuestion(null);
+                setQuestionModalGradeId(gId);
+                setQuestionModalSubjectId(sId);
+                setQuestionModalOpen(true);
+              }}
+              onOpenOfflineCenter={() => setOfflineModalOpen(true)}
+              onEditQuestion={(q) => {
+                setEditingQuestion(q);
+                setQuestionModalGradeId(q.gradeId);
+                setQuestionModalSubjectId(q.subjectId);
+                setQuestionModalOpen(true);
+              }}
+              onDeleteQuestion={handleDeleteQuestion}
+              onClearPresetFilters={() => {
+                setPresetBookmarkedOnly(false);
+                setPresetReviewOnly(false);
+              }}
+            />
+          )}
+
+          {activeView === 'progress' && (
+            <ProgressView
+              grades={allGrades}
+              questions={allQuestions}
+              students={students}
+              activeStudent={activeStudent}
+              allProgressDocs={allProgressDocs}
+              quizAttempts={quizAttempts}
+              isSignedIn={Boolean(user)}
+              onSignIn={handleSignIn}
+              onOpenStudents={() => setStudentModalOpen(true)}
+              onSelectStudent={handleSelectStudent}
+              onOpenGrade={openWorkspaceForGrade}
+              onOpenBookmarked={handleOpenBookmarked}
+              onOpenReview={handleOpenReview}
+            />
+          )}
+        </main>
+
+        <footer className="border-t border-border-hairline mt-12">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-3 text-xs text-ink-muted">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <p>سؤال وجواب - الإدريسي · بنك أسئلة المنهج المصري للعام الدراسي ٢٠٢٦/٢٠٢٧</p>
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setOfflineModalOpen(true)}
+                  className="font-semibold text-accent hover:text-accent-hover transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  تثبيت التطبيق وأوفلاين
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAboutModalOpen(true)}
+                  className="font-semibold text-ink hover:text-accent transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  عن التطبيق والمطور
+                </button>
+                <span>{user ? 'محفوظ في حساب ولي الأمر السحابي' : 'محفوظ محلياً على جهازك'}</span>
+              </div>
+            </div>
+
+            <div className="border-t border-border-hairline/70 pt-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-ink-muted">
+              <p className="font-semibold text-ink">
+                تطوير {DEVELOPER_INFO.developerName} · {DEVELOPER_INFO.brand}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <a
+                  href={DEVELOPER_INFO.phoneHref}
+                  dir="ltr"
+                  className="font-mono hover:text-accent transition-colors"
+                >
+                  {DEVELOPER_INFO.phoneDisplay}
+                </a>
+                <a
+                  href={DEVELOPER_INFO.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#15803D] transition-colors font-semibold"
+                >
+                  واتساب
+                </a>
+                <a
+                  href={DEVELOPER_INFO.facebookHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#15489E] hover:underline font-semibold"
+                >
+                  صفحة فيسبوك
+                </a>
+              </div>
+            </div>
+          </div>
+        </footer>
+
+        <QuestionModal
+          open={questionModalOpen}
+          grades={allGrades}
+          defaultGradeId={questionModalGradeId}
+          defaultSubjectId={questionModalSubjectId}
+          editingQuestion={editingQuestion}
+          saving={saving}
+          onClose={() => {
+            setQuestionModalOpen(false);
+            setEditingQuestion(null);
+          }}
+          onSave={handleSaveQuestion}
+        />
+
+        <GradeModal
+          open={gradeModalOpen}
+          saving={saving}
+          onClose={() => setGradeModalOpen(false)}
+          onSave={handleSaveGrade}
+        />
+
+        <StudentSwitcherModal
+          open={studentModalOpen}
+          grades={allGrades}
+          students={students}
+          activeStudentId={activeStudentId}
+          isParentSignedIn={Boolean(user)}
+          saving={saving}
+          onClose={() => setStudentModalOpen(false)}
+          onSelectStudent={handleSelectStudent}
+          onSaveStudent={handleSaveStudent}
+          onDeleteStudent={handleDeleteStudent}
+          onSignInParent={handleSignIn}
+        />
+
+        <AboutModal open={aboutModalOpen} onClose={() => setAboutModalOpen(false)} />
+
+        <OfflineCenterModal
+          open={offlineModalOpen}
+          grades={allGrades}
+          questions={allQuestions}
+          defaultGradeId={selectedGradeId}
+          onClose={() => setOfflineModalOpen(false)}
+          onImportQuestions={handleImportQuestions}
+          onPrintRequested={handlePrintRequested}
+        />
+
+        <OfflineBanner />
+
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 left-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border transition-opacity ${
+              toast.tone === 'error'
+                ? 'bg-danger text-white border-danger'
+                : 'bg-ink text-white border-ink'
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
+      </div>
+      <PrintableQuestionSheet
+        questions={printPayload.questions}
         grades={allGrades}
-        defaultGradeId={questionModalGradeId}
-        defaultSubjectId={questionModalSubjectId}
-        editingQuestion={editingQuestion}
-        saving={saving}
-        onClose={() => {
-          setQuestionModalOpen(false);
-          setEditingQuestion(null);
-        }}
-        onSave={handleSaveQuestion}
+        title={printPayload.title}
       />
-
-      <GradeModal
-        open={gradeModalOpen}
-        saving={saving}
-        onClose={() => setGradeModalOpen(false)}
-        onSave={handleSaveGrade}
-      />
-
-      <OfflineCenterModal
-        open={offlineModalOpen}
-        grades={allGrades}
-        questions={allQuestions}
-        defaultGradeId={selectedGradeId}
-        onClose={() => setOfflineModalOpen(false)}
-        onImportQuestions={handleImportQuestions}
-        onPrintRequested={handlePrintRequested}
-      />
-
-      <OfflineBanner />
-
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-5 left-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border transition-opacity ${
-            toast.tone === 'error'
-              ? 'bg-danger text-white border-danger'
-              : 'bg-ink text-white border-ink'
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
-    </div>
-    <PrintableQuestionSheet
-      questions={printPayload.questions}
-      grades={allGrades}
-      title={printPayload.title}
-    />
     </>
   );
 }

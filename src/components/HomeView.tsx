@@ -1,7 +1,7 @@
-import { ArrowLeft, BookOpen, Download } from 'lucide-react';
+import { ArrowLeft, BookOpen, Download, Users } from 'lucide-react';
 import { ACADEMIC_YEAR, STAGE_GROUPS, toArabicDigits } from '../data/grades';
 import { usePWAInstall } from '../hooks/usePWA';
-import type { GradeDefinition, StudyQuestion } from '../types';
+import type { GradeDefinition, StudentProfile, StudyQuestion } from '../types';
 import { useState } from 'react';
 
 interface HomeViewProps {
@@ -9,11 +9,14 @@ interface HomeViewProps {
   questions: StudyQuestion[];
   masteredCount: number;
   selectedGradeId: string;
+  activeStudent: StudentProfile | null;
+  onOpenStudents: () => void;
   onSelectGradeAndStudy: (gradeId: string) => void;
   onOpenGrades: () => void;
   onOpenExams: () => void;
   onOpenOfflineCenter: () => void;
   onOpenAddQuestion: () => void;
+  onOpenAbout: () => void;
 }
 
 function SafeImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
@@ -46,11 +49,14 @@ export function HomeView({
   questions,
   masteredCount,
   selectedGradeId,
+  activeStudent,
+  onOpenStudents,
   onSelectGradeAndStudy,
   onOpenGrades,
   onOpenExams,
   onOpenOfflineCenter,
   onOpenAddQuestion,
+  onOpenAbout,
 }: HomeViewProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
   const questionCountByGrade = (gradeId: string) => questions.filter((q) => q.gradeId === gradeId).length;
@@ -86,7 +92,15 @@ export function HomeView({
               onClick={onOpenExams}
               className="px-5 py-3 rounded-lg bg-surface border border-border-hairline text-sm sm:text-base font-semibold text-ink hover:border-accent hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              ابدأ اختباراً شاملاً
+              امتحانات منتصف العام
+            </button>
+            <button
+              type="button"
+              onClick={onOpenStudents}
+              className="inline-flex items-center gap-1.5 px-3 py-3 rounded-lg text-sm font-semibold text-accent hover:text-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {activeStudent ? `الطالب: ${activeStudent.name.split(/\s+/)[0]}` : 'دخول باسم طالب / ولي أمر'}
             </button>
             <button
               type="button"
@@ -243,6 +257,13 @@ export function HomeView({
           >
             <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
             {isInstalled ? 'تحميل الأسئلة أوفلاين' : 'التثبيت وتحميل الأسئلة'}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAbout}
+            className="px-4 py-2.5 rounded-lg text-sm font-semibold text-ink-muted hover:text-accent transition-colors whitespace-nowrap cursor-pointer"
+          >
+            عن التطبيق والمطور
           </button>
         </div>
       </section>
