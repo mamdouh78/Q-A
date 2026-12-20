@@ -6,7 +6,7 @@ export type MasteryStatus = 'new' | 'review' | 'learning' | 'mastered';
 export type StageId = 'lower_primary' | 'upper_primary' | 'preparatory' | 'custom';
 export type ActiveView = 'home' | 'grades' | 'bank' | 'exams' | 'progress';
 export type StudyMode = 'qa' | 'flashcards' | 'quiz';
-export type ExamCategory = 'custom' | 'midyear';
+export type ExamCategory = 'custom' | 'midyear' | 'ministry';
 
 export interface GradeDefinition {
   id: string;

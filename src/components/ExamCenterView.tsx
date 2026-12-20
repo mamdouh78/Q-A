@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MIDYEAR_EXAM_PAPERS } from '../data/midyearExams';
+import { MIDYEAR_EXAM_PAPERS, MINISTRY_EXAM_PAPERS } from '../data/midyearExams';
 import { ACADEMIC_YEAR, SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
 import type {
   ExamCategory,
@@ -47,7 +47,7 @@ interface ExamCenterViewProps {
 }
 
 type ExamPhase = 'setup' | 'active' | 'result';
-type SetupTab = 'midyear' | 'custom';
+type SetupTab = 'midyear' | 'ministry' | 'custom';
 type GradingMode = 'end' | 'instant';
 type ReviewFilter = 'all' | 'wrong' | 'unanswered' | 'correct';
 
@@ -209,6 +209,11 @@ export function ExamCenterView({
   // Mid-year ready-made official-style papers for current grade
   const gradeMidyearPapers = useMemo(
     () => MIDYEAR_EXAM_PAPERS.filter((p) => p.gradeId === gradeId),
+    [gradeId],
+  );
+
+  const gradeMinistryPapers = useMemo(
+    () => MINISTRY_EXAM_PAPERS.filter((p) => p.gradeId === gradeId),
     [gradeId],
   );
 
@@ -437,7 +442,7 @@ export function ExamCenterView({
 
         {/* Grade Picker + Setup Mode Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-xl self-start">
+          <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-xl self-start overflow-x-auto max-w-full">
             <button
               type="button"
               onClick={() => setSetupTab('midyear')}
@@ -446,6 +451,15 @@ export function ExamCenterView({
               }`}
             >
               نماذج منتصف العام ({toArabicDigits(gradeMidyearPapers.length)})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSetupTab('ministry')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                setupTab === 'ministry' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              اختبارات كتب الوزارة والملازم ({toArabicDigits(gradeMinistryPapers.length)})
             </button>
             <button
               type="button"
@@ -545,6 +559,70 @@ export function ExamCenterView({
                         >
                           <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           ابدأ الامتحان
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : setupTab === 'ministry' ? (
+          <div className="space-y-6">
+            {gradeMinistryPapers.length === 0 ? (
+              <div className="bg-surface border border-border-hairline rounded-2xl p-8 text-center space-y-3">
+                <p className="text-base font-bold text-ink">لا توجد اختبارات وزارة وملازم مسجلة لهذا الصف حالياً.</p>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('custom')}
+                  className="px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover cursor-pointer"
+                >
+                  بناء اختبار مخصص
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                {gradeMinistryPapers.map((paper, idx) => {
+                  const availableCount = getPaperQuestions(paper).length;
+                  return (
+                    <article
+                      key={paper.id}
+                      className={`flex flex-col rounded-2xl border p-6 space-y-4 ${
+                        idx === 0
+                          ? 'bg-[#EAF5F0] border-emerald-600/30'
+                          : 'bg-surface border-border-hairline'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                          <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
+                        </div>
+                        <span className="text-xs text-ink-muted tabular-nums">
+                          {toArabicDigits(paper.totalMarks)} درجة · {toArabicDigits(paper.durationMinutes)} دقيقة
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 flex-1">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-ink leading-snug">
+                          {paper.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                          {paper.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-border-hairline flex items-center justify-between gap-3 mt-auto">
+                        <span className="text-xs text-ink-muted tabular-nums">
+                          {toArabicDigits(availableCount)} سؤال وزاري
+                        </span>
+                        <button
+                          type="button"
+                          disabled={availableCount === 0}
+                          onClick={() => handleStartMidyearPaper(paper)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-800 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default"
+                        >
+                          <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ابدأ اختبار الوزارة والملازم
                         </button>
                       </div>
                     </article>

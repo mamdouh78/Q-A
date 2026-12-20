@@ -1133,3 +1133,46 @@ export const MIDYEAR_EXAM_PAPERS: ExamPaperDefinition[] = [
   ...buildMidyearPapersForGrade('grade-2m', 'ثانية إعدادي', true),
   ...buildMidyearPapersForGrade('grade-3m', 'ثالثة إعدادي', true),
 ];
+
+function buildMinistryPapersForGrade(
+  gradeId: string,
+  shortName: string,
+  subjectIds: string[],
+): ExamPaperDefinition[] {
+  const subjectNameMap: Record<string, string> = {
+    arabic: 'اللغة العربية',
+    math: 'الرياضيات',
+    english: 'اللغة الإنجليزية',
+    discover: 'متعدد التخصصات (اكتشف)',
+    science: 'العلوم',
+    social: 'الدراسات الاجتماعية',
+    religion: 'التربية الدينية',
+    ict: 'تكنولوجيا المعلومات',
+    skills: 'المهارات المهنية',
+  };
+
+  return subjectIds.map((sid) => ({
+    id: `paper-min-${gradeId}-${sid}`,
+    title: `اختبار كتاب الوزارة والملازم — ${subjectNameMap[sid] || sid} (${shortName})`,
+    subtitle: 'أسئلة معتمدة ومطابقة لمواصفات كتاب الوزارة وملازم كبار المعلمين مع تصحيح وتوضيح فوري',
+    gradeId,
+    subjectId: sid,
+    term: 'term1',
+    category: 'ministry',
+    durationMinutes: 15,
+    totalMarks: 20,
+    targetCount: 10,
+  }));
+}
+
+export const MINISTRY_EXAM_PAPERS: ExamPaperDefinition[] = [
+  ...buildMinistryPapersForGrade('grade-1p', 'أولى ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
+  ...buildMinistryPapersForGrade('grade-2p', 'ثانية ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
+  ...buildMinistryPapersForGrade('grade-3p', 'ثالثة ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
+  ...buildMinistryPapersForGrade('grade-4p', 'رابعة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
+  ...buildMinistryPapersForGrade('grade-5p', 'خامسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
+  ...buildMinistryPapersForGrade('grade-6p', 'سادسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
+  ...buildMinistryPapersForGrade('grade-1m', 'أولى إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
+  ...buildMinistryPapersForGrade('grade-2m', 'ثانية إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
+  ...buildMinistryPapersForGrade('grade-3m', 'ثالثة إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
+];
