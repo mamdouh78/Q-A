@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Download, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Download, Users, Award, ClipboardCheck, Info } from 'lucide-react';
 import { ACADEMIC_YEAR, STAGE_GROUPS, toArabicDigits } from '../data/grades';
 import { usePWAInstall } from '../hooks/usePWA';
 import type { GradeDefinition, StudentProfile, StudyQuestion } from '../types';
@@ -151,6 +151,134 @@ export function HomeView({
             {toArabicDigits(masteredCount)}
           </p>
           <p className="text-sm text-ink-muted mt-1">أسئلة أتقنتها حتى الآن</p>
+        </div>
+      </section>
+
+      {/* Organized Platform Hub Sections */}
+      <section className="space-y-6">
+        <div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+            أقسام المنصة التعليمية
+          </h2>
+          <p className="text-sm sm:text-base text-ink-muted mt-1">
+            وصول سريع ومنسق لجميع الخدمات وبنك الأسئلة والاختبارات ومتابعة أولياء الأمور.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-accent-soft text-accent flex items-center justify-center">
+              <BookOpen className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">بنك الأسئلة والشرح</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                تصفح أسئلة المنهج المصري كاملة مع الشرح والتفصيل لجميع المواد من ١ ابتدائي إلى ٣ إعدادي.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectGradeAndStudy(activeGrade.id)}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover transition-colors pt-2 cursor-pointer"
+            >
+              ابدأ المذاكرة والبطاقات <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-[#F0F5FC] text-[#15489E] flex items-center justify-center">
+              <Award className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">نماذج منتصف العام</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                اختبارات محاكاة حقيقية للورقة الامتحانية مع مؤقت زمني، تصحيح آلي، وشهادة تقدير فورية باسم الطالب.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenExams}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover transition-colors pt-2 cursor-pointer"
+            >
+              دخول مركز الاختبارات <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+              <ClipboardCheck className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">اختبارات كتب الوزارة والملازم</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                اختبارات مخصصة لكل مادة مأخوذة مباشرة من كتب الوزارة وملازم كبار المعلمين بمصر.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenExams}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 transition-colors pt-2 cursor-pointer"
+            >
+              تصفح اختبارات الوزارة والملازم <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center">
+              <Users className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">متابعة أولياء الأمور والأبناء</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                إنشاء حساب أساسي لولي الأمر تحتدث ملفات الأبناء مع تتبع مستويات الإتقان وسجل اختبارات كل طفل.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenStudents}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-purple-700 hover:text-purple-800 transition-colors pt-2 cursor-pointer"
+            >
+              إدارة حسابات الأبناء والمتابعة <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+              <Download className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">التنزيل والعمل بدون إنترنت</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                تحميل التطبيق على الكمبيوتر (Windows EXE) والهاتف (Android APK) والتصفح والامتحانات دون اتصال.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenOfflineCenter}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 hover:text-amber-800 transition-colors pt-2 cursor-pointer"
+            >
+              مركز التحميل والعمل بلا إنترنت <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-surface border border-border-hairline rounded-2xl p-6 space-y-4 hover:border-accent transition-colors flex flex-col">
+            <div className="w-12 h-12 rounded-xl bg-surface-muted text-ink flex items-center justify-center">
+              <Info className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">عن التطبيق والمطور</h3>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                تطوير م. ممدوح إدريس · برامج الإدريسي · تواصل مباشر عبر الفيسبوك وواتساب.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-accent transition-colors pt-2 cursor-pointer"
+            >
+              معلومات المطور والتحديثات <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </section>
 

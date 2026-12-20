@@ -44,8 +44,6 @@ jobs:
       - name: Prepare Electron wrapper, offline server & auto-updater
         shell: bash
         run: |
-          npm install --no-save --legacy-peer-deps electron@33 electron-builder@25
-          npm install --legacy-peer-deps --no-audit --no-fund electron-updater@6
           cat > electron-main.cjs <<'EOF'
           const { app, BrowserWindow, dialog } = require('electron');
           const http = require('http');
