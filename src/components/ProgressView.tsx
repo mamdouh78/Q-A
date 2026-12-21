@@ -1,6 +1,32 @@
-import { ArrowLeft, Bookmark, CheckCircle2, Cloud, Plus, RotateCcw, UserCheck, Users } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowLeft,
+  Award,
+  BookOpen,
+  Bookmark,
+  CheckCircle2,
+  Cloud,
+  Flame,
+  Link2,
+  MapPin,
+  MessageCircle,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Star,
+  Trophy,
+  UserCheck,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { SUBJECT_MAP, TERM_LABELS, toArabicDigits } from '../data/grades';
+import {
+  type StudentBadge,
+  buildParentOverviewWhatsAppText,
+  buildWhatsAppShareUrl,
+  computeHonorSummary,
+  loadActivityStats,
+} from '../lib/achievements';
 import type {
   GradeDefinition,
   QuestionProgress,
@@ -8,6 +34,10 @@ import type {
   StudentProfile,
   StudyQuestion,
 } from '../types';
+import { CertificatePanel } from './CertificatePanel';
+import { HomeRewardsPanel } from './HomeRewardsPanel';
+import { MistakeNotebookPanel } from './MistakeNotebookPanel';
+import { StudyPlannerPanel } from './StudyPlannerPanel';
 
 interface ProgressViewProps {
   grades: GradeDefinition[];
@@ -23,6 +53,30 @@ interface ProgressViewProps {
   onOpenGrade: (gradeId: string) => void;
   onOpenBookmarked: () => void;
   onOpenReview: () => void;
+  onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
+}
+
+type ProgressTab = 'kids' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
+
+function renderBadgeIcon(key: StudentBadge['iconKey']) {
+  switch (key) {
+    case 'star':
+      return <Star className="w-5 h-5" aria-hidden="true" />;
+    case 'trophy':
+      return <Trophy className="w-5 h-5" aria-hidden="true" />;
+    case 'flame':
+      return <Flame className="w-5 h-5" aria-hidden="true" />;
+    case 'map':
+      return <MapPin className="w-5 h-5" aria-hidden="true" />;
+    case 'book':
+      return <BookOpen className="w-5 h-5" aria-hidden="true" />;
+    case 'link':
+      return <Link2 className="w-5 h-5" aria-hidden="true" />;
+    case 'zap':
+      return <Zap className="w-5 h-5" aria-hidden="true" />;
+    case 'shield':
+      return <ShieldCheck className="w-5 h-5" aria-hidden="true" />;
+  }
 }
 
 function formatArabicDate(ms: number): string {
@@ -52,19 +106,26 @@ export function ProgressView({
   onOpenGrade,
   onOpenBookmarked,
   onOpenReview,
+  onRecordAnswer,
 }: ProgressViewProps) {
-  const [reportScope, setReportScope] = useState<string>('all'); // 'all' = parent overview across all kids
+  const [activeTab, setActiveTab] = useState<ProgressTab>('kids');
+  const [reportScope, setReportScope] = useState<string>('all');
   const [examFilter, setExamFilter] = useState<'all' | 'midyear'>('all');
+  const [activityStats, setActivityStats] = useState(() => loadActivityStats());
+
+  useEffect(() => {
+    const refresh = () => setActivityStats(loadActivityStats());
+    window.addEventListener('alidrisi:stats-updated', refresh);
+    return () => window.removeEventListener('alidrisi:stats-updated', refresh);
+  }, []);
 
   const gradeNameMap = Object.fromEntries(grades.map((g) => [g.id, g.shortName]));
 
-  // Derive progress docs for selected scope
   const scopedProgressList = Object.values(allProgressDocs).filter((p) => {
     if (reportScope === 'all') return true;
     return p.studentId === reportScope;
   });
 
-  // Aggregate per questionId in case viewing 'all'
   const progressByQuestion: Record<string, QuestionProgress> = {};
   scopedProgressList.forEach((p) => {
     const prev = progressByQuestion[p.questionId];
@@ -89,387 +150,561 @@ export function ProgressView({
       ? Math.round(scopedAttempts.reduce((acc, a) => acc + a.scorePercent, 0) / totalAttempts)
       : 0;
 
+  const honor = useMemo(
+    () => computeHonorSummary(Object.values(progressByQuestion), scopedAttempts, activityStats),
+    [progressByQuestion, scopedAttempts, activityStats],
+  );
+
+  const scopeLabel =
+    reportScope === 'all'
+      ? activeStudent?.name || 'جميع الأبناء'
+      : students.find((s) => s.id === reportScope)?.name || 'الطالب';
+
+  const parentShareUrl = buildWhatsAppShareUrl(
+    buildParentOverviewWhatsAppText({
+      scopeName: scopeLabel,
+      masteredCount,
+      reviewCount,
+      totalAttempts,
+      avgScore,
+      levelTitle: honor.levelTitle,
+      streakDays: honor.streakDays,
+      unlockedBadges: honor.unlockedCount,
+      totalBadges: honor.badges.length,
+    }),
+  );
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
-      {/* Top Heading */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border-hairline pb-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-accent mb-1">لوحة متابعة ولي الأمر والأبناء</p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink">
-            متابعة مستوى كل طالب ونتائج الامتحانات
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink">
+            لوحة المتابعة والأبناء والشرف
           </h1>
-          <p className="text-sm sm:text-base text-ink-muted mt-1.5">
-            أضف أبناءك بأسمائهم وصفوفهم ليتدرّب كل طالب باسمه، وتابع جميع درجاتهم وتقدمهم من مكان واحد.
+          <p className="text-xs sm:text-sm text-ink-muted">
+            المستوى {toArabicDigits(honor.level)} ({honor.levelTitle}) · {toArabicDigits(honor.xp)} نقطة ·{' '}
+            سلسلة {toArabicDigits(honor.streakDays)} يوم
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenStudents}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            {students.length === 0 ? 'إضافة أول طالب' : 'إدارة الأبناء والتبديل'}
+            {students.length === 0 ? 'إضافة طالب' : 'إدارة الأبناء'}
           </button>
+
+          <a
+            href={parentShareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#15803D] text-white text-xs sm:text-sm font-semibold hover:bg-[#166534] transition-colors whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            واتساب
+          </a>
 
           {!isSignedIn && (
             <button
               type="button"
               onClick={onSignIn}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface border border-border-hairline text-sm font-semibold text-ink hover:border-accent hover:text-accent transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface border border-border-hairline text-xs sm:text-sm font-semibold text-ink hover:border-accent hover:text-accent transition-colors whitespace-nowrap cursor-pointer"
             >
               <Cloud className="w-4 h-4 shrink-0" aria-hidden="true" />
-              حفظ سحابي لولي الأمر
+              مزامنة
             </button>
           )}
         </div>
       </div>
 
-      {/* Parent Account: Children Profiles Grid */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-            <h2 className="font-display text-xl font-bold text-ink">
-              ملفات الأبناء المسجّلين ({toArabicDigits(students.length)})
-            </h2>
-          </div>
+      {/* Slim 4-Metric Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 bg-surface border border-border-hairline rounded-xl divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border-hairline">
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-xs text-ink-muted">مُتقَن</span>
+          <span className="font-display text-lg font-extrabold text-accent tabular-nums">
+            {toArabicDigits(masteredCount)}
+          </span>
         </div>
-
-        {students.length === 0 ? (
-          <div className="bg-surface border border-border-hairline rounded-2xl p-8 text-center space-y-3">
-            <Users className="w-9 h-9 text-ink-muted/50 mx-auto" aria-hidden="true" />
-            <p className="text-base font-bold text-ink">لم تتم إضافة أبناء بعد تحت حساب ولي الأمر</p>
-            <p className="text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
-              أضف اسم كل طفل وصفّه الدراسي لكي تُحفظ نتائج امتحاناته وإتقانه باسمه وتتمكن من متابعتهم جميعاً بسهولة.
-            </p>
-            <button
-              type="button"
-              onClick={onOpenStudents}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              إضافة طالب الآن
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-            {students.map((st) => {
-              const stAttempts = quizAttempts.filter((a) => a.studentId === st.id);
-              const stMidyear = stAttempts.filter((a) => a.examCategory === 'midyear');
-              const stAvg =
-                stAttempts.length > 0
-                  ? Math.round(stAttempts.reduce((acc, a) => acc + a.scorePercent, 0) / stAttempts.length)
-                  : null;
-              const stMastered = Object.values(allProgressDocs).filter(
-                (p) => p.studentId === st.id && p.mastery === 'mastered',
-              ).length;
-              const isActive = activeStudent?.id === st.id;
-              const isSelectedReport = reportScope === st.id;
-
-              return (
-                <article
-                  key={st.id}
-                  className={`flex flex-col rounded-2xl border p-5 space-y-4 ${
-                    isActive
-                      ? 'bg-[#F0F5FC] border-[#15489E]/40'
-                      : 'bg-surface border-border-hairline'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                          isActive ? 'bg-[#15489E] text-white' : 'bg-surface-muted text-ink'
-                        }`}
-                      >
-                        {st.name.slice(0, 1)}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-display text-base font-bold text-ink truncate">
-                          {st.name}
-                        </h3>
-                        <p className="text-xs text-ink-muted truncate">
-                          {gradeNameMap[st.gradeId] || st.gradeId}
-                          {isActive ? ' · الطالب النشط' : ''}
-                        </p>
-                      </div>
-                    </div>
-                    {stAvg !== null && (
-                      <span
-                        className={`font-display text-lg font-extrabold tabular-nums shrink-0 ${
-                          stAvg >= 75 ? 'text-success' : stAvg >= 50 ? 'text-gold' : 'text-danger'
-                        }`}
-                      >
-                        {toArabicDigits(stAvg)}٪
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 border-y border-border-hairline py-2.5 text-center gap-2">
-                    <div>
-                      <p className="text-sm font-bold text-ink tabular-nums">{toArabicDigits(stAttempts.length)}</p>
-                      <p className="text-[11px] text-ink-muted">اختبارات</p>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-ink tabular-nums">{toArabicDigits(stMidyear.length)}</p>
-                      <p className="text-[11px] text-ink-muted">منتصف العام</p>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-accent tabular-nums">{toArabicDigits(stMastered)}</p>
-                      <p className="text-[11px] text-ink-muted">مُتقَن</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 mt-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectStudent(st.id)}
-                      className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#15489E] text-white'
-                          : 'bg-accent-soft text-accent hover:bg-accent hover:text-white'
-                      }`}
-                    >
-                      <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      {isActive ? 'نشط الآن' : 'دخول باسم الطالب'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReportScope(isSelectedReport ? 'all' : st.id)}
-                      className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        isSelectedReport
-                          ? 'bg-ink text-white'
-                          : 'bg-surface-muted text-ink hover:bg-border-hairline'
-                      }`}
-                    >
-                      {isSelectedReport ? 'عرض الكل' : 'التقرير'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-xs text-ink-muted">للمراجعة</span>
+          <span className="font-display text-lg font-extrabold text-danger tabular-nums">
+            {toArabicDigits(reviewCount)}
+          </span>
+        </div>
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-xs text-ink-muted">محفوظة</span>
+          <span className="font-display text-lg font-extrabold text-gold tabular-nums">
+            {toArabicDigits(bookmarkedCount)}
+          </span>
+        </div>
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-xs text-ink-muted">
+            متوسط ({toArabicDigits(totalAttempts)})
+          </span>
+          <span className="font-display text-lg font-extrabold text-ink tabular-nums">
+            {totalAttempts > 0 ? `${toArabicDigits(avgScore)}٪` : '—'}
+          </span>
+        </div>
       </section>
 
-      {/* Report Scope Tabs when multiple kids exist */}
-      {students.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-ink-muted">نطاق التقرير المعروض:</span>
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-lg">
+      {/* Main Internal Tabs — No More Endless Scrolling */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-xl">
+          {[
+            { id: 'kids' as const, label: `الأبناء والدوري (${toArabicDigits(students.length)})` },
+            { id: 'badges' as const, label: `الشارات (${toArabicDigits(honor.unlockedCount)}/${toArabicDigits(honor.badges.length)})` },
+            { id: 'rewards' as const, label: 'المكافآت' },
+            { id: 'certificate' as const, label: 'شهادة التفوق' },
+            { id: 'planner' as const, label: 'خطة المذاكرة' },
+            { id: 'mistakes' as const, label: `كراسة الأخطاء (${toArabicDigits(reviewCount)})` },
+            { id: 'history' as const, label: `السجل والصفوف` },
+          ].map((tab) => (
             <button
+              key={tab.id}
               type="button"
-              onClick={() => setReportScope('all')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                reportScope === 'all' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-surface text-ink shadow-sm'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
-              جميع الأبناء
+              {tab.label}
             </button>
+          ))}
+        </div>
+
+        {students.length > 0 && (
+          <select
+            value={reportScope}
+            onChange={(e) => setReportScope(e.target.value)}
+            aria-label="نطاق التقرير"
+            className="px-3 py-2 rounded-lg border border-border-hairline bg-surface text-xs font-semibold text-ink cursor-pointer"
+          >
+            <option value="all">جميع الأبناء</option>
             {students.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setReportScope(st.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  reportScope === st.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
+              <option key={st.id} value={st.id}>
                 {st.name}
-              </button>
+              </option>
             ))}
+          </select>
+        )}
+      </div>
+
+      {/* ================= TAB 1: KIDS & SIBLING LEADERBOARD ================= */}
+      {activeTab === 'kids' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-7 space-y-4">
+            {students.length === 0 ? (
+              <div className="bg-surface border border-border-hairline rounded-2xl p-8 text-center space-y-3">
+                <Users className="w-9 h-9 text-ink-muted/50 mx-auto" aria-hidden="true" />
+                <p className="text-base font-bold text-ink">لم تتم إضافة أبناء بعد</p>
+                <p className="text-xs sm:text-sm text-ink-muted max-w-md mx-auto">
+                  أضف أسماء أبنائك ليظهر لك دوري الإخوة التنافسي وتقارير كل طفل بشكل منفصل.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenStudents}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  إضافة طالب الآن
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {students.map((st) => {
+                  const stAttempts = quizAttempts.filter((a) => a.studentId === st.id);
+                  const stAvg =
+                    stAttempts.length > 0
+                      ? Math.round(
+                          stAttempts.reduce((acc, a) => acc + a.scorePercent, 0) / stAttempts.length,
+                        )
+                      : null;
+                  const stMastered = Object.values(allProgressDocs).filter(
+                    (p) => p.studentId === st.id && p.mastery === 'mastered',
+                  ).length;
+                  const isActive = activeStudent?.id === st.id;
+
+                  return (
+                    <article
+                      key={st.id}
+                      className={`rounded-xl border p-4 space-y-3 ${
+                        isActive
+                          ? 'bg-[#F0F5FC] border-[#15489E]/40'
+                          : 'bg-surface border-border-hairline'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
+                              isActive ? 'bg-[#15489E] text-white' : 'bg-surface-muted text-ink'
+                            }`}
+                          >
+                            {st.name.slice(0, 1)}
+                          </div>
+                          <div className="min-w-0">
+                            <h2 className="text-sm font-bold text-ink truncate">{st.name}</h2>
+                            <p className="text-[11px] text-ink-muted truncate">
+                              {gradeNameMap[st.gradeId] || st.gradeId}
+                            </p>
+                          </div>
+                        </div>
+                        {stAvg !== null && (
+                          <span className="font-display text-base font-extrabold text-accent tabular-nums">
+                            {toArabicDigits(stAvg)}٪
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted border-y border-border-hairline py-2 tabular-nums">
+                        <span>{toArabicDigits(stAttempts.length)} اختبارات</span>
+                        <span>{toArabicDigits(stMastered)} مُتقَن</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectStudent(st.id)}
+                        className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#15489E] text-white'
+                            : 'bg-accent-soft text-accent hover:bg-accent hover:text-white'
+                        }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        {isActive ? 'الطالب النشط' : 'دخول باسم الطالب'}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Quick Shortcuts */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={onOpenBookmarked}
+                className="flex items-center justify-between p-4 bg-surface border border-border-hairline rounded-xl hover:border-accent/40 text-right cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <Bookmark className="w-5 h-5 text-gold shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-bold text-ink">الأسئلة المحفوظة</p>
+                    <p className="text-[11px] text-ink-muted tabular-nums">
+                      {toArabicDigits(bookmarkedCount)} سؤال
+                    </p>
+                  </div>
+                </div>
+                <ArrowLeft className="w-4 h-4 text-ink-muted shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenReview}
+                className="flex items-center justify-between p-4 bg-surface border border-border-hairline rounded-xl hover:border-accent/40 text-right cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <RotateCcw className="w-5 h-5 text-danger shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-bold text-ink">تحتاج مراجعة</p>
+                    <p className="text-[11px] text-ink-muted tabular-nums">
+                      {toArabicDigits(reviewCount)} سؤال
+                    </p>
+                  </div>
+                </div>
+                <ArrowLeft className="w-4 h-4 text-ink-muted shrink-0" />
+              </button>
+            </div>
           </div>
+
+          {/* Sibling Leaderboard Card */}
+          <section className="lg:col-span-5 bg-surface border border-border-hairline rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border-hairline flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-gold shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-base font-bold text-ink">
+                دوري الإخوة والمنافسة الإيجابية
+              </h2>
+            </div>
+
+            {students.length < 2 ? (
+              <div className="p-6 text-center text-xs sm:text-sm text-ink-muted leading-relaxed">
+                أضف طالبين أو أكثر لفتح الترتيب التنافسي بين الأبناء وحساب نقاط كل بطل.
+              </div>
+            ) : (
+              <div className="divide-y divide-border-hairline">
+                {[...students]
+                  .map((st) => {
+                    const stProg = Object.values(allProgressDocs).filter((p) => p.studentId === st.id);
+                    const stAtt = quizAttempts.filter((a) => a.studentId === st.id);
+                    const stMastered = stProg.filter((p) => p.mastery === 'mastered').length;
+                    const stHigh = stAtt.filter((a) => a.scorePercent >= 85).length;
+                    const points = stMastered * 15 + stAtt.length * 35 + stHigh * 25;
+                    return { st, stMastered, stAttCount: stAtt.length, points };
+                  })
+                  .sort((a, b) => b.points - a.points || b.stMastered - a.stMastered)
+                  .map((row, rankIdx) => (
+                    <div
+                      key={row.st.id}
+                      className="px-5 py-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-full font-mono text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
+                            rankIdx === 0
+                              ? 'bg-gold text-white'
+                              : rankIdx === 1
+                                ? 'bg-accent-soft text-accent'
+                                : 'bg-surface-muted text-ink-muted'
+                          }`}
+                        >
+                          {toArabicDigits(rankIdx + 1)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-ink truncate">
+                            {row.st.name}
+                            {rankIdx === 0 ? ' · المتصدّر' : ''}
+                          </p>
+                          <p className="text-[11px] text-ink-muted tabular-nums">
+                            {toArabicDigits(row.stMastered)} مُتقَن · {toArabicDigits(row.stAttCount)} اختبارات
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-display text-sm font-extrabold text-accent tabular-nums shrink-0">
+                        {toArabicDigits(row.points)} ن
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
-      {/* Summary metrics strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-border-hairline divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border-hairline">
-        <div className="py-6 lg:px-6">
-          <p className="font-display text-3xl font-bold text-accent tabular-nums">
-            {toArabicDigits(masteredCount)}
-          </p>
-          <p className="text-sm text-ink-muted mt-1">أسئلة مُتقَنة</p>
-        </div>
-        <div className="py-6 lg:px-6">
-          <p className="font-display text-3xl font-bold text-danger tabular-nums">
-            {toArabicDigits(reviewCount)}
-          </p>
-          <p className="text-sm text-ink-muted mt-1">تحتاج مراجعة</p>
-        </div>
-        <div className="py-6 lg:px-6">
-          <p className="font-display text-3xl font-bold text-gold tabular-nums">
-            {toArabicDigits(bookmarkedCount)}
-          </p>
-          <p className="text-sm text-ink-muted mt-1">أسئلة محفوظة</p>
-        </div>
-        <div className="py-6 lg:px-6">
-          <p className="font-display text-3xl font-bold text-ink tabular-nums">
-            {totalAttempts > 0 ? `${toArabicDigits(avgScore)}٪` : '—'}
-          </p>
-          <p className="text-sm text-ink-muted mt-1">
-            متوسط الاختبارات ({toArabicDigits(totalAttempts)})
-          </p>
-        </div>
-      </section>
-
-      {/* Quick review shortcuts */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <button
-          type="button"
-          onClick={onOpenBookmarked}
-          className="flex items-center justify-between p-5 bg-surface border border-border-hairline rounded-xl hover:border-accent/40 transition-colors text-right cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-gold-soft text-gold flex items-center justify-center shrink-0">
-              <Bookmark className="w-5 h-5" aria-hidden="true" />
+      {/* ================= TAB 2: HONOR BOARD & 10 BADGES ================= */}
+      {activeTab === 'badges' && (
+        <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-gold-soft text-gold flex items-center justify-center shrink-0">
+                <Award className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold text-ink">
+                  لوحة الشرف — {honor.levelTitle} (المستوى {toArabicDigits(honor.level)})
+                </h2>
+                <p className="text-xs text-ink-muted tabular-nums">
+                  {toArabicDigits(honor.xp)} / {toArabicDigits(honor.nextLevelXp)} نقطة ·{' '}
+                  {toArabicDigits(honor.unlockedCount)} من {toArabicDigits(honor.badges.length)} شارة
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-semibold text-ink">مراجعة الأسئلة المحفوظة</p>
-              <p className="text-xs text-ink-muted tabular-nums">
-                {toArabicDigits(bookmarkedCount)} سؤال في قائمة المفضلة
-              </p>
+            <div className="inline-flex items-center gap-2 bg-gold-soft/60 px-3.5 py-2 rounded-xl text-xs font-bold text-ink tabular-nums">
+              <Flame className="w-4 h-4 text-gold" aria-hidden="true" />
+              سلسلة {toArabicDigits(honor.streakDays)} يوم
             </div>
           </div>
-          <ArrowLeft className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-        </button>
 
-        <button
-          type="button"
-          onClick={onOpenReview}
-          className="flex items-center justify-between p-5 bg-surface border border-border-hairline rounded-xl hover:border-accent/40 transition-colors text-right cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-danger-soft text-danger flex items-center justify-center shrink-0">
-              <RotateCcw className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="font-semibold text-ink">إعادة الأسئلة التي تحتاج مراجعة</p>
-              <p className="text-xs text-ink-muted tabular-nums">
-                {toArabicDigits(reviewCount)} سؤال بحاجة لتثبيت
-              </p>
-            </div>
+          <div className="w-full h-2 bg-surface-muted rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gold rounded-full transition-transform origin-right duration-300"
+              style={{ transform: `scaleX(${honor.levelProgressPercent / 100})` }}
+            />
           </div>
-          <ArrowLeft className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-        </button>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Progress by Grade */}
-        <section className="lg:col-span-6 bg-surface border border-border-hairline rounded-2xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-border-hairline">
-            <h2 className="font-display text-lg font-bold text-ink">نسبة الإتقان حسب الصف الدراسي</h2>
-          </div>
-          <div className="divide-y divide-border-hairline">
-            {grades.map((grade) => {
-              const gQuestions = questions.filter((q) => q.gradeId === grade.id);
-              const total = gQuestions.length;
-              const mastered = gQuestions.filter((q) => progressByQuestion[q.id]?.mastery === 'mastered').length;
-              const percent = total > 0 ? Math.round((mastered / total) * 100) : 0;
-
-              return (
-                <button
-                  key={grade.id}
-                  type="button"
-                  onClick={() => onOpenGrade(grade.id)}
-                  className="w-full px-6 py-4 text-right hover:bg-canvas transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-3 mb-2">
-                    <span className="text-sm font-semibold text-ink">{grade.name}</span>
-                    <span className="text-xs text-ink-muted tabular-nums">
-                      {toArabicDigits(mastered)} / {toArabicDigits(total)} · {toArabicDigits(percent)}٪
-                    </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {honor.badges.map((badge) => (
+              <div
+                key={badge.id}
+                className={`rounded-xl border p-3.5 space-y-2 ${
+                  badge.unlocked
+                    ? 'bg-[#F3F8F6] border-accent/40'
+                    : 'bg-canvas border-border-hairline opacity-75'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      badge.unlocked ? 'bg-accent text-white' : 'bg-surface-muted text-ink-muted'
+                    }`}
+                  >
+                    {renderBadgeIcon(badge.iconKey)}
                   </div>
-                  <div className="w-full h-1.5 bg-surface-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-accent rounded-full transition-transform origin-right"
-                      style={{ transform: `scaleX(${percent / 100})` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
+                  <span className="text-[11px] font-mono font-bold text-ink-muted tabular-nums">
+                    {badge.progressLabel}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-ink">{badge.title}</h3>
+                  <p className="text-[11px] text-ink-muted leading-snug mt-0.5">
+                    {badge.description}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
+      )}
 
-        {/* Exam History with Child Name & Mid-Year Filter */}
-        <section className="lg:col-span-6 bg-surface border border-border-hairline rounded-2xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-ink">سجل الاختبارات ونتائج الأبناء</h2>
-            <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-lg">
-              <button
-                type="button"
-                onClick={() => setExamFilter('all')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  examFilter === 'all' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
-                }`}
-              >
-                الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => setExamFilter('midyear')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  examFilter === 'midyear' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
-                }`}
-              >
-                منتصف العام
-              </button>
-            </div>
-          </div>
+      {/* ================= TAB 3: HOME REWARDS ================= */}
+      {activeTab === 'rewards' && <HomeRewardsPanel currentXp={honor.xp} />}
 
-          {scopedAttempts.length === 0 ? (
-            <div className="p-8 text-center my-auto space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-ink-muted/50 mx-auto" aria-hidden="true" />
-              <p className="text-sm font-semibold text-ink">لا توجد نتائج اختبارات ضمن هذا التصنيف بعد</p>
-              <p className="text-xs text-ink-muted leading-relaxed">
-                عند إنهاء أي نموذج من «الاختبارات» سيظهر هنا فوراً باسم الطالب ودرجته وتاريخ الاختبار.
-              </p>
+      {/* ================= TAB 4: HONOR CERTIFICATE ================= */}
+      {activeTab === 'certificate' && (
+        <CertificatePanel
+          defaultStudentName={activeStudent?.name || (reportScope !== 'all' ? scopeLabel : 'بطل الإدريسي')}
+          gradeName={
+            (activeStudent && gradeNameMap[activeStudent.gradeId]) ||
+            grades.find((g) => g.id === (activeStudent?.gradeId || 'grade-4p'))?.name ||
+            'المنهج المصري'
+          }
+          level={honor.level}
+          levelTitle={honor.levelTitle}
+          xp={honor.xp}
+          masteredCount={masteredCount}
+          streakDays={honor.streakDays}
+        />
+      )}
+
+      {/* ================= TAB 5: STUDY PLANNER ================= */}
+      {activeTab === 'planner' && (
+        <StudyPlannerPanel
+          grades={grades}
+          defaultGradeId={activeStudent?.gradeId || grades[3]?.id || grades[0]?.id || 'grade-4p'}
+          onStartStudyGrade={onOpenGrade}
+        />
+      )}
+
+      {/* ================= TAB 4: MISTAKE NOTEBOOK ================= */}
+      {activeTab === 'mistakes' && (
+        <MistakeNotebookPanel
+          questions={questions}
+          progressMap={progressByQuestion}
+          onRecordAnswer={onRecordAnswer}
+        />
+      )}
+
+      {/* ================= TAB 5: GRADE PROGRESS & EXAM HISTORY ================= */}
+      {activeTab === 'history' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <section className="lg:col-span-6 bg-surface border border-border-hairline rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border-hairline">
+              <h2 className="font-display text-base font-bold text-ink">
+                نسبة الإتقان حسب الصف الدراسي
+              </h2>
             </div>
-          ) : (
-            <div className="divide-y divide-border-hairline">
-              {scopedAttempts.slice(0, 20).map((attempt) => {
-                const subName =
-                  attempt.subjectId === 'all'
-                    ? 'شامل'
-                    : SUBJECT_MAP[attempt.subjectId]?.shortName || attempt.subjectId;
-                const gName =
-                  attempt.gradeId === 'all'
-                    ? 'جميع الصفوف'
-                    : gradeNameMap[attempt.gradeId] || attempt.gradeId;
+            <div className="divide-y divide-border-hairline max-h-[380px] overflow-y-auto">
+              {grades.map((grade) => {
+                const gQuestions = questions.filter((q) => q.gradeId === grade.id);
+                const total = gQuestions.length;
+                const mastered = gQuestions.filter(
+                  (q) => progressByQuestion[q.id]?.mastery === 'mastered',
+                ).length;
+                const percent = total > 0 ? Math.round((mastered / total) * 100) : 0;
 
                 return (
-                  <div key={attempt.id} className="px-6 py-4 flex items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-bold text-ink truncate">
-                        {attempt.examTitle || `${gName} · ${subName}`}
-                      </p>
-                      <p className="text-xs text-ink-muted truncate">
-                        {attempt.studentName ? `الطالب: ${attempt.studentName} · ` : ''}
-                        {attempt.examCategory === 'midyear' ? 'امتحان منتصف العام · ' : ''}
-                        {TERM_LABELS[attempt.term]} · {formatArabicDate(attempt.createdAt)}
-                      </p>
+                  <button
+                    key={grade.id}
+                    type="button"
+                    onClick={() => onOpenGrade(grade.id)}
+                    className="w-full px-5 py-3 text-right hover:bg-canvas transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs sm:text-sm font-semibold text-ink">{grade.name}</span>
+                      <span className="text-[11px] text-ink-muted tabular-nums">
+                        {toArabicDigits(mastered)} / {toArabicDigits(total)} · {toArabicDigits(percent)}٪
+                      </span>
                     </div>
-                    <div className="text-left shrink-0">
-                      <p
-                        className={`font-display text-lg font-bold tabular-nums ${
-                          attempt.scorePercent >= 70 ? 'text-success' : 'text-danger'
-                        }`}
-                      >
-                        {toArabicDigits(attempt.scorePercent)}٪
-                      </p>
-                      <p className="text-xs text-ink-muted tabular-nums">
-                        {toArabicDigits(attempt.correctAnswers)}/{toArabicDigits(attempt.totalQuestions)}
-                      </p>
+                    <div className="w-full h-1.5 bg-surface-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-accent rounded-full transition-transform origin-right"
+                        style={{ transform: `scaleX(${percent / 100})` }}
+                      />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
-          )}
-        </section>
-      </div>
+          </section>
+
+          <section className="lg:col-span-6 bg-surface border border-border-hairline rounded-2xl overflow-hidden flex flex-col">
+            <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-ink">سجل الاختبارات</h2>
+              <div className="inline-flex items-center gap-1 p-0.5 bg-surface-muted rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setExamFilter('all')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    examFilter === 'all' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
+                  }`}
+                >
+                  الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExamFilter('midyear')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    examFilter === 'midyear' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
+                  }`}
+                >
+                  نصف العام
+                </button>
+              </div>
+            </div>
+
+            {scopedAttempts.length === 0 ? (
+              <div className="p-8 text-center my-auto space-y-2">
+                <CheckCircle2 className="w-7 h-7 text-ink-muted/50 mx-auto" aria-hidden="true" />
+                <p className="text-sm font-semibold text-ink">لا توجد نتائج اختبارات بعد</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-border-hairline max-h-[380px] overflow-y-auto">
+                {scopedAttempts.slice(0, 20).map((attempt) => {
+                  const subName =
+                    attempt.subjectId === 'all'
+                      ? 'شامل'
+                      : SUBJECT_MAP[attempt.subjectId]?.shortName || attempt.subjectId;
+                  const gName =
+                    attempt.gradeId === 'all'
+                      ? 'جميع الصفوف'
+                      : gradeNameMap[attempt.gradeId] || attempt.gradeId;
+
+                  return (
+                    <div
+                      key={attempt.id}
+                      className="px-5 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-ink truncate">
+                          {attempt.examTitle || `${gName} · ${subName}`}
+                        </p>
+                        <p className="text-[11px] text-ink-muted truncate">
+                          {attempt.studentName ? `${attempt.studentName} · ` : ''}
+                          {TERM_LABELS[attempt.term]} · {formatArabicDate(attempt.createdAt)}
+                        </p>
+                      </div>
+                      <div className="text-left shrink-0 tabular-nums">
+                        <p
+                          className={`font-display text-base font-bold ${
+                            attempt.scorePercent >= 70 ? 'text-success' : 'text-danger'
+                          }`}
+                        >
+                          {toArabicDigits(attempt.scorePercent)}٪
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

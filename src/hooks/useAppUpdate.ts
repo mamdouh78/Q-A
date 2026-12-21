@@ -39,6 +39,7 @@ export function useAppUpdate(): AppUpdateState {
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
 
   useEffect(() => {
+    if (!import.meta.env.PROD) return;
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
     try {

@@ -14,10 +14,13 @@ import { StudentSwitcherModal } from './components/StudentModal';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { UpdatePromptBanner } from './components/UpdatePromptBanner';
 import { useAppUpdate } from './hooks/useAppUpdate';
+import { BOOK_STYLE_QUESTIONS } from './data/bookStyleExams';
+import { COMPREHENSIVE_MIDYEAR_2027 } from './data/comprehensiveMidyear2027';
 import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
 import { BUILT_IN_GRADES } from './data/grades';
 import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
+import { recordDailyActivity } from './lib/achievements';
 import { saveOfflineSnapshot, type ImportedQuestionInput } from './lib/offlineExport';
 import {
   auth,
@@ -156,10 +159,6 @@ function AlIdrisiApp() {
     }, 3500);
   }, []);
 
-  useEffect(() => {
-    testConnection();
-  }, []);
-
   // Auth listener & data hydration
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -167,6 +166,7 @@ function AlIdrisiApp() {
       setAuthLoading(false);
 
       if (currentUser) {
+        testConnection();
         setDataLoading(true);
         try {
           const profile = await ensureUserProfile(currentUser);
@@ -256,6 +256,8 @@ function AlIdrisiApp() {
   const allQuestions = useMemo(
     () => [
       ...customQuestions,
+      ...BOOK_STYLE_QUESTIONS,
+      ...COMPREHENSIVE_MIDYEAR_2027,
       ...MIDYEAR_EXAM_QUESTIONS,
       ...BUILT_IN_QUESTIONS,
       ...EXTRA_CURRICULUM_QUESTIONS,
@@ -448,6 +450,7 @@ function AlIdrisiApp() {
   };
 
   const handleRecordQuizAnswer = (q: StudyQuestion, isCorrect: boolean) => {
+    recordDailyActivity();
     updateProgress(q, (prev) => {
       const attemptsCount = (prev?.attemptsCount || 0) + 1;
       const correctCount = (prev?.correctCount || 0) + (isCorrect ? 1 : 0);
@@ -476,6 +479,7 @@ function AlIdrisiApp() {
     meta?: { examTitle?: string; examCategory?: ExamCategory },
   ) => {
     if (total <= 0) return;
+    recordDailyActivity();
     const scorePercent = Math.round((correct / total) * 100);
     if (user) {
       try {
@@ -713,6 +717,7 @@ function AlIdrisiApp() {
             <ExamCenterView
               grades={allGrades}
               questions={allQuestions}
+              progressMap={progressMap}
               defaultGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
               activeStudent={activeStudent}
               onOpenStudents={() => setStudentModalOpen(true)}
@@ -784,6 +789,7 @@ function AlIdrisiApp() {
               onOpenGrade={openWorkspaceForGrade}
               onOpenBookmarked={handleOpenBookmarked}
               onOpenReview={handleOpenReview}
+              onRecordAnswer={handleRecordQuizAnswer}
             />
           )}
         </main>

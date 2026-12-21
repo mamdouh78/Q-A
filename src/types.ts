@@ -31,6 +31,8 @@ export interface SubjectDefinition {
   textHex: string;
 }
 
+export type WrittenQuestionStyle = 'complete' | 'term' | 'explain' | 'solve' | 'correct';
+
 export interface StudyQuestion {
   id: string;
   gradeId: string;
@@ -46,6 +48,11 @@ export interface StudyQuestion {
   answer: string;
   explanation?: string;
   hint?: string;
+  writtenStyle?: WrittenQuestionStyle;
+  acceptedAnswers?: string[];
+  keywords?: string[];
+  sourceStyle?: string;
+  marks?: number;
   isCustom?: boolean;
   isMidyear?: boolean;
   ownerId?: string;

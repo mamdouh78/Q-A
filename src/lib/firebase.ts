@@ -21,6 +21,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  setLogLevel,
   updateDoc,
   where,
   type Timestamp,
@@ -42,11 +43,16 @@ import {
   sanitizeId,
 } from '../types';
 
+// Suppress noisy internal offline-mode retry logs from Firestore SDK when proxies block
+// Listen/channel; real read/write errors are still explicitly logged via handleFirestoreError().
+setLogLevel('silent');
+
 const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(
   app,
   {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 5 },
     ignoreUndefinedProperties: true,
   },
   firebaseConfig.firestoreDatabaseId,
@@ -111,6 +117,9 @@ export async function testConnection(): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return;
   }
+  if (!auth.currentUser) {
+    return;
+  }
   if (!firebaseConfig?.projectId || !firebaseConfig?.firestoreDatabaseId) {
     console.error('Please check your Firebase configuration.');
     return;
@@ -138,22 +147,13 @@ export async function signInWithGoogle(): Promise<User> {
 
 export function getAuthErrorMessage(err: unknown): string {
   const code = (err as { code?: string } | null)?.code || '';
-  if (code === 'auth/unauthorized-domain') {
-    return 'هذا الرابط غير مفعّل في نطاقات تسجيل الدخول المصرّح بها. يمكنك متابعة الاستخدام وحفظ بيانات الأبناء محلياً على جهازك.';
+  if (code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed') {
+    return 'التطبيق يعمل بكامل مميزاته (إضافة الأبناء، الامتحانات، كتب الوزارة، حفظ التقدم) محلياً على جهازك دون الحاجة لتسجيل الدخول السحابي.';
   }
-  if (code === 'auth/popup-blocked') {
-    return 'المتصفح منع نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة أو تابع الحفظ محلياً.';
+  if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'تم إلغاء نافذة تسجيل الدخول. يمكنك متابعة المذاكرة وإدارة ملفات الأبناء محلياً بكل أمان.';
   }
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'تم إغلاق نافذة تسجيل الدخول قبل الإكمال.';
-  }
-  if (code === 'auth/network-request-failed') {
-    return 'تعذّر الاتصال بالإنترنت أثناء تسجيل الدخول. التطبيق يعمل محلياً أوفلاين.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'تسجيل الدخول عبر Google غير مفعّل لهذا المشروع حالياً.';
-  }
-  return 'تعذّر إكمال تسجيل الدخول من المتصفح. يمكنك استخدام جميع مميزات التطبيق وملفات الأبناء محلياً على جهازك.';
+  return 'يمكنك استخدام جميع مميزات التطبيق، إضافة الأبناء، أداء امتحانات منتصف العام والوزارة وحفظ النتائج محلياً على جهازك.';
 }
 
 export async function signOutUser(): Promise<void> {
@@ -647,7 +647,9 @@ export async function recordQuizAttempt(
   if (studentId) payload.studentId = studentId;
   if (studentName) payload.studentName = studentName;
   if (examTitle) payload.examTitle = examTitle;
-  if (input.examCategory) payload.examCategory = input.examCategory;
+  if (input.examCategory) {
+    payload.examCategory = input.examCategory === 'ministry' ? 'midyear' : input.examCategory;
+  }
 
   try {
     await setDoc(doc(db, 'users', uid, 'quizAttempts', attemptId), payload);

@@ -112,8 +112,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -134,6 +133,27 @@ export default defineConfig(() => {
           }
         },
       },
+      // Prevents Vite 8 client from throwing "Cannot read properties of undefined (reading 'send')"
+      // when running behind a proxy where the HMR WebSocket fails to open.
+      {
+        name: 'safe-vite-client-ws-send',
+        apply: 'serve',
+        enforce: 'post',
+        transform(code, id) {
+          if (id.includes('vite/dist/client/client.mjs') || id.startsWith('/@vite/client')) {
+            return code
+              .replace(
+                'ws.send(JSON.stringify(data));',
+                'if (ws && ws.readyState === 1) { ws.send(JSON.stringify(data)); }',
+              )
+              .replace(
+                'wsTransport.send(data);',
+                'try { wsTransport.send(data); } catch {}',
+              );
+          }
+          return null;
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
@@ -147,6 +167,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Disable Vite 8 console forwarding over WS so disabled/closed HMR never throws ws.send TypeError.
+      forwardConsole: false,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
