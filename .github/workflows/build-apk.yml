@@ -24,7 +24,7 @@ jobs:
           node-version: 22
 
       - name: Setup Java 17 (compatible with Capacitor 6 / AGP 8)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -136,9 +136,10 @@ jobs:
           path: AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           if-no-files-found: error
 
-      - name: Publish APK to GitHub Release (on version tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish APK to GitHub Release (auto on main or tag)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.app_version }}
+          name: v${{ steps.ver.outputs.app_version }}
           files: AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           generate_release_notes: true

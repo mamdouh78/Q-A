@@ -3,6 +3,8 @@ import { registerSW } from 'virtual:pwa-register';
 import {
   APP_VERSION,
   GITHUB_LATEST_API_URL,
+  GITHUB_RAW_VERSION_URL,
+  GITHUB_RELEASES_LIST_URL,
   GITHUB_RELEASES_URL,
   type AppVersionInfo,
   compareVersions,
@@ -108,6 +110,25 @@ export function useAppUpdate(): AppUpdateState {
         // ignore if offline or blocked
       }
 
+      // 2b. Check GitHub main/public/version.json (works even before a GitHub Release tag exists)
+      try {
+        const rawRes = await fetch(`${GITHUB_RAW_VERSION_URL}?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (rawRes.ok) {
+          const info = (await rawRes.json()) as Partial<AppVersionInfo>;
+          if (typeof info.version === 'string' && compareVersions(info.version, APP_VERSION) > 0) {
+            setLatestVersion(info.version);
+            if (info.releaseNotes) setReleaseNotes(info.releaseNotes);
+            setReleaseUrl(GITHUB_RELEASES_LIST_URL);
+            setRemoteUpdateAvailable(true);
+            foundUpdate = true;
+          }
+        }
+      } catch {
+        // ignore if offline or blocked
+      }
+
       // 3. Check latest GitHub Release (for Android APK / Windows EXE updates)
       try {
         const ghRes = await fetch(GITHUB_LATEST_API_URL, {
@@ -144,6 +165,17 @@ export function useAppUpdate(): AppUpdateState {
       setChecking(false);
     }
   }, [swUpdateReady]);
+
+  // Silent automatic check once shortly after app boot when online
+  useEffect(() => {
+    if (typeof window === 'undefined' || !navigator.onLine) return;
+    const timer = window.setTimeout(() => {
+      checkForUpdates().catch(() => {});
+    }, 3000);
+    return () => window.clearTimeout(timer);
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const applySwUpdate = useCallback(async () => {
     if (updateSwRef.current) {
