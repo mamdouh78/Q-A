@@ -89,28 +89,15 @@ jobs:
             if (!app.isPackaged) return;
             try {
               const { autoUpdater } = require('electron-updater');
-              autoUpdater.autoDownload = false;
-              autoUpdater.on('update-available', async (info) => {
+              autoUpdater.autoDownload = true;
+              autoUpdater.autoInstallOnAppQuit = true;
+              autoUpdater.on('update-downloaded', async (info) => {
                 const res = await dialog.showMessageBox(win, {
                   type: 'info',
-                  title: 'تحديث جديد متاح',
-                  message: `يتوفر إصدار جديد (${info.version}) من سؤال وجواب - الإدريسي.`,
-                  detail: 'هل تريد تحميل التحديث الآن مع الاحتفاظ بجميع بيانات الطلاب والنتائج؟',
-                  buttons: ['تحميل الآن', 'لاحقاً'],
-                  defaultId: 0,
-                  cancelId: 1,
-                });
-                if (res.response === 0) {
-                  autoUpdater.downloadUpdate().catch(() => {});
-                }
-              });
-              autoUpdater.on('update-downloaded', async () => {
-                const res = await dialog.showMessageBox(win, {
-                  type: 'info',
-                  title: 'التحديث جاهز للتثبيت',
-                  message: 'تم تحميل التحديث الجديد بنجاح.',
-                  detail: 'سيتم إعادة تشغيل البرنامج الآن لتثبيت التحديث.',
-                  buttons: ['تثبيت وإعادة التشغيل', 'لاحقاً'],
+                  title: 'تم تحميل التحديث تلقائياً',
+                  message: `التحديث الجديد (${info?.version || ''}) جاهز للتثبيت.`,
+                  detail: 'سيُثبّت تلقائياً عند إغلاق البرنامج، أو يمكنك التثبيت الآن مع الحفاظ على جميع بيانات الطلاب.',
+                  buttons: ['تثبيت وإعادة التشغيل الآن', 'تثبيت عند الإغلاق'],
                   defaultId: 0,
                   cancelId: 1,
                 });
@@ -121,7 +108,7 @@ jobs:
               autoUpdater.on('error', () => {});
               setTimeout(() => {
                 autoUpdater.checkForUpdates().catch(() => {});
-              }, 6000);
+              }, 4000);
             } catch {
               // ignore updater errors when offline or no release published yet
             }
@@ -193,6 +180,19 @@ jobs:
 
       - name: Package Windows EXE
         run: npx electron-builder --win --config electron-builder.json --publish never
+
+      - name: Create fixed permanent Windows EXE filenames
+        shell: bash
+        run: |
+          SETUP_EXE=$(ls release/*Setup*.exe 2>/dev/null | head -n 1 || true)
+          if [ -n "$SETUP_EXE" ]; then
+            cp "$SETUP_EXE" release/AlIdrisi-QA-Windows-Setup.exe
+          fi
+          PORTABLE_EXE=$(ls release/*.exe 2>/dev/null | grep -v 'Setup' | grep -v 'AlIdrisi-QA-Windows-' | head -n 1 || true)
+          if [ -n "$PORTABLE_EXE" ]; then
+            cp "$PORTABLE_EXE" release/AlIdrisi-QA-Windows-Portable.exe
+          fi
+          ls -lh release/
 
       - name: Upload EXE Artifacts
         uses: actions/upload-artifact@v4

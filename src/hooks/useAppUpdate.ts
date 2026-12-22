@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import {
   APP_VERSION,
+  DIRECT_APK_DOWNLOAD_URL,
+  DIRECT_EXE_PORTABLE_URL,
+  DIRECT_EXE_SETUP_URL,
   GITHUB_LATEST_API_URL,
   GITHUB_RAW_VERSION_URL,
   GITHUB_RELEASES_LIST_URL,
@@ -19,6 +22,12 @@ export interface AppUpdateState {
   latestVersion: string | null;
   releaseNotes: string | null;
   releaseUrl: string;
+  directDownloadUrl: string;
+  apkDownloadUrl: string;
+  exeDownloadUrl: string;
+  exePortableUrl: string;
+  isAndroid: boolean;
+  isWindows: boolean;
   checking: boolean;
   status: UpdateCheckStatus;
   checkForUpdates: () => Promise<void>;
@@ -27,12 +36,31 @@ export interface AppUpdateState {
   bannerVisible: boolean;
 }
 
+interface GitHubAsset {
+  name?: string;
+  browser_download_url?: string;
+}
+
+function detectPlatform(): { isAndroid: boolean; isWindows: boolean } {
+  if (typeof navigator === 'undefined') {
+    return { isAndroid: false, isWindows: false };
+  }
+  const ua = navigator.userAgent || '';
+  return {
+    isAndroid: /Android/i.test(ua),
+    isWindows: /Windows/i.test(ua),
+  };
+}
+
 export function useAppUpdate(): AppUpdateState {
+  const { isAndroid, isWindows } = detectPlatform();
   const [swUpdateReady, setSwUpdateReady] = useState(false);
   const [remoteUpdateAvailable, setRemoteUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<string | null>(null);
   const [releaseUrl, setReleaseUrl] = useState<string>(GITHUB_RELEASES_URL);
+  const [apkDownloadUrl, setApkDownloadUrl] = useState<string>(DIRECT_APK_DOWNLOAD_URL);
+  const [exeDownloadUrl, setExeDownloadUrl] = useState<string>(DIRECT_EXE_SETUP_URL);
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState<UpdateCheckStatus>('idle');
   const [dismissed, setDismissed] = useState(false);
@@ -48,19 +76,22 @@ export function useAppUpdate(): AppUpdateState {
       const updateSW = registerSW({
         immediate: true,
         onNeedRefresh() {
+          // Web / PWA auto-updates silently with skipWaiting + clientsClaim.
           setSwUpdateReady(true);
-          setStatus('update_found');
-          setDismissed(false);
+          updateSW(true).catch(() => {
+            setStatus('update_found');
+            setDismissed(false);
+          });
         },
         onRegisteredSW(_swUrl, registration) {
           swRegRef.current = registration ?? null;
           if (registration) {
-            // Check for updates every 6 hours while the app remains open online
+            // Check silently every 2 hours while the app remains open online
             window.setInterval(() => {
               if (navigator.onLine) {
                 registration.update().catch(() => {});
               }
-            }, 6 * 60 * 60 * 1000);
+            }, 2 * 60 * 60 * 1000);
           }
         },
       });
@@ -81,7 +112,7 @@ export function useAppUpdate(): AppUpdateState {
     let foundUpdate = swUpdateReady;
 
     try {
-      // 1. Trigger service worker update check (PWA / Web)
+      // 1. Trigger silent service worker update check (PWA / Web)
       if (swRegRef.current) {
         try {
           await swRegRef.current.update();
@@ -110,7 +141,7 @@ export function useAppUpdate(): AppUpdateState {
         // ignore if offline or blocked
       }
 
-      // 2b. Check GitHub main/public/version.json (works even before a GitHub Release tag exists)
+      // 2b. Check GitHub main/public/version.json (works even before Release assets finish uploading)
       try {
         const rawRes = await fetch(`${GITHUB_RAW_VERSION_URL}?t=${Date.now()}`, {
           cache: 'no-store',
@@ -129,7 +160,7 @@ export function useAppUpdate(): AppUpdateState {
         // ignore if offline or blocked
       }
 
-      // 3. Check latest GitHub Release (for Android APK / Windows EXE updates)
+      // 3. Check latest GitHub Release & resolve direct binary download URLs
       try {
         const ghRes = await fetch(GITHUB_LATEST_API_URL, {
           headers: { Accept: 'application/vnd.github+json' },
@@ -140,7 +171,22 @@ export function useAppUpdate(): AppUpdateState {
             tag_name?: string;
             html_url?: string;
             body?: string;
+            assets?: GitHubAsset[];
           };
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          const fixedApk = assets.find((a) => a.name === 'AlIdrisi-QA-Android.apk')?.browser_download_url;
+          const anyApk = assets.find((a) => a.name?.toLowerCase().endsWith('.apk'))?.browser_download_url;
+          const fixedExe = assets.find((a) => a.name === 'AlIdrisi-QA-Windows-Setup.exe')?.browser_download_url;
+          const setupExe = assets.find(
+            (a) => a.name?.toLowerCase().includes('setup') && a.name.toLowerCase().endsWith('.exe'),
+          )?.browser_download_url;
+          const anyExe = assets.find((a) => a.name?.toLowerCase().endsWith('.exe'))?.browser_download_url;
+
+          if (fixedApk || anyApk) setApkDownloadUrl(fixedApk || anyApk || DIRECT_APK_DOWNLOAD_URL);
+          if (fixedExe || setupExe || anyExe) {
+            setExeDownloadUrl(fixedExe || setupExe || anyExe || DIRECT_EXE_SETUP_URL);
+          }
+
           if (rel.tag_name && compareVersions(rel.tag_name, APP_VERSION) > 0) {
             setLatestVersion(rel.tag_name.replace(/^v/i, ''));
             if (rel.html_url) setReleaseUrl(rel.html_url);
@@ -166,7 +212,7 @@ export function useAppUpdate(): AppUpdateState {
     }
   }, [swUpdateReady]);
 
-  // Silent automatic check once shortly after app boot when online
+  // Silent automatic check shortly after app boot when online
   useEffect(() => {
     if (typeof window === 'undefined' || !navigator.onLine) return;
     const timer = window.setTimeout(() => {
@@ -189,6 +235,8 @@ export function useAppUpdate(): AppUpdateState {
     setDismissed(true);
   }, []);
 
+  const directDownloadUrl = isWindows ? exeDownloadUrl : apkDownloadUrl;
+
   return {
     currentVersion: APP_VERSION,
     swUpdateReady,
@@ -196,6 +244,12 @@ export function useAppUpdate(): AppUpdateState {
     latestVersion,
     releaseNotes,
     releaseUrl,
+    directDownloadUrl,
+    apkDownloadUrl,
+    exeDownloadUrl,
+    exePortableUrl: DIRECT_EXE_PORTABLE_URL,
+    isAndroid,
+    isWindows,
     checking,
     status,
     checkForUpdates,

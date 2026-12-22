@@ -6,6 +6,11 @@ export const GITHUB_RELEASES_LIST_URL = `https://github.com/${GITHUB_REPO_OWNER}
 export const GITHUB_LATEST_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
 export const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/public/version.json`;
 
+// Fixed, permanent direct-download links (never change between versions)
+export const DIRECT_APK_DOWNLOAD_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest/download/AlIdrisi-QA-Android.apk`;
+export const DIRECT_EXE_SETUP_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest/download/AlIdrisi-QA-Windows-Setup.exe`;
+export const DIRECT_EXE_PORTABLE_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest/download/AlIdrisi-QA-Windows-Portable.exe`;
+
 export interface AppVersionInfo {
   version: string;
   buildDate?: string;

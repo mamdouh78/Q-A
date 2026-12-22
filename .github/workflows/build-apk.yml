@@ -174,6 +174,7 @@ jobs:
             ./gradlew assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           fi
+          cp ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk ../AlIdrisi-QA-Android.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -187,5 +188,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.app_version }}
           name: v${{ steps.ver.outputs.app_version }}
-          files: AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
+          files: |
+            AlIdrisi-QA-Android.apk
+            AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           generate_release_notes: true
