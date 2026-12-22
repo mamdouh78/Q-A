@@ -29,6 +29,7 @@ import {
 } from '../data/interactiveExamActivities';
 import { MIDYEAR_EXAM_PAPERS, MINISTRY_EXAM_PAPERS } from '../data/midyearExams';
 import { ACADEMIC_YEAR, SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
+import { ExamNightPanel } from './ExamNightPanel';
 import { FocusTimerPanel } from './FocusTimerPanel';
 import { InteractiveExamLab, speakText, stopSpeaking } from './InteractiveExamLab';
 import { KnowledgeLadderPanel } from './KnowledgeLadderPanel';
@@ -85,7 +86,7 @@ interface ExamCenterViewProps {
 }
 
 type ExamPhase = 'setup' | 'active' | 'result';
-type SetupTab = 'midyear' | 'ministry' | 'monthly' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'custom';
+type SetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'custom';
 type GradingMode = 'end' | 'instant';
 type PaperViewMode = 'paper' | 'single';
 type QuestionMixMode = 'full_paper' | 'objective_only';
@@ -857,6 +858,7 @@ export function ExamCenterView({
     const totalMinutes = Math.max(8, Math.round(effectiveCount * 1.5));
 
     const isInteractiveMode =
+      setupTab === 'examnight' ||
       setupTab === 'lab' ||
       setupTab === 'speed' ||
       setupTab === 'ladder' ||
@@ -934,7 +936,7 @@ export function ExamCenterView({
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                الألعاب والتدريبات التفاعلية (١٠)
+                الألعاب والتدريبات التفاعلية (١١)
               </button>
             </div>
 
@@ -1009,6 +1011,17 @@ export function ExamCenterView({
               </>
             ) : (
               <>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('examnight')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'examnight'
+                      ? 'bg-gold-soft text-gold border border-gold/40'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  ليلة الامتحان
+                </button>
                 <button
                   type="button"
                   onClick={() => setSetupTab('speed')}
@@ -1338,6 +1351,8 @@ export function ExamCenterView({
               })}
             </div>
           </div>
+        ) : setupTab === 'examnight' ? (
+          <ExamNightPanel grades={grades} questions={questions} gradeId={gradeId} />
         ) : setupTab === 'lab' ? (
           <InteractiveExamLab gradeId={gradeId} />
         ) : setupTab === 'speed' ? (

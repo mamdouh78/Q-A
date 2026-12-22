@@ -1,6 +1,22 @@
-import { Info, LogOut, User as UserIcon, Users } from 'lucide-react';
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardCheck,
+  GraduationCap,
+  Home,
+  Info,
+  LogOut,
+  Monitor,
+  MonitorSmartphone,
+  Moon,
+  Smartphone,
+  Sun,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
+import type { DeviceFitMode, DisplayPrefs, FontScale, ReadingTheme } from '../lib/displayPrefs';
 import type { ActiveView, StudentProfile } from '../types';
 
 interface HeaderProps {
@@ -10,18 +26,20 @@ interface HeaderProps {
   authLoading: boolean;
   activeStudent: StudentProfile | null;
   studentsCount: number;
+  displayPrefs: DisplayPrefs;
+  onChangeDisplayPrefs: (next: DisplayPrefs) => void;
   onOpenStudents: () => void;
   onOpenAbout: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
 }
 
-const NAV_ITEMS: { id: ActiveView; label: string }[] = [
-  { id: 'home', label: 'الرئيسية' },
-  { id: 'grades', label: 'الصفوف' },
-  { id: 'bank', label: 'بنك الأسئلة' },
-  { id: 'exams', label: 'الاختبارات' },
-  { id: 'progress', label: 'المتابعة' },
+const NAV_ITEMS: { id: ActiveView; label: string; shortLabel: string; icon: typeof Home }[] = [
+  { id: 'home', label: 'الرئيسية', shortLabel: 'الرئيسية', icon: Home },
+  { id: 'grades', label: 'الصفوف', shortLabel: 'الصفوف', icon: GraduationCap },
+  { id: 'bank', label: 'بنك الأسئلة', shortLabel: 'الأسئلة', icon: BookOpen },
+  { id: 'exams', label: 'الاختبارات', shortLabel: 'الاختبارات', icon: ClipboardCheck },
+  { id: 'progress', label: 'المتابعة', shortLabel: 'المتابعة', icon: BarChart3 },
 ];
 
 export function Header({
@@ -31,186 +49,344 @@ export function Header({
   authLoading,
   activeStudent,
   studentsCount,
+  displayPrefs,
+  onChangeDisplayPrefs,
   onOpenStudents,
   onOpenAbout,
   onSignIn,
   onSignOut,
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const displayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (displayRef.current && !displayRef.current.contains(e.target as Node)) {
+        setDisplayOpen(false);
+      }
     }
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const parentFirstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'ولي الأمر';
+  const parentFirstName =
+    user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'ولي الأمر';
   const activeLabel = activeStudent ? activeStudent.name.trim().split(/\s+/)[0] : parentFirstName;
   const showAccountMenu = Boolean(user || activeStudent || studentsCount > 0);
+  const forceMobile = displayPrefs.deviceFit === 'mobile';
+
+  const setFit = (deviceFit: DeviceFitMode) =>
+    onChangeDisplayPrefs({ ...displayPrefs, deviceFit });
+  const setTheme = (theme: ReadingTheme) =>
+    onChangeDisplayPrefs({ ...displayPrefs, theme });
+  const setFontScale = (fontScale: FontScale) =>
+    onChangeDisplayPrefs({ ...displayPrefs, fontScale });
 
   return (
-    <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-border-hairline">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text element wordmark */}
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:text-[#103982] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          سؤال وجواب - الإدريسي
-        </button>
+    <>
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-border-hairline no-print">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Zone 1: Brand logo & wordmark */}
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="inline-flex items-center gap-2 font-display text-base sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <img
+              src="/pwa-192x192.png"
+              alt="شعار سؤال وجواب - الإدريسي"
+              width={32}
+              height={32}
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 shadow-xs"
+            />
+            <span>سؤال وجواب - الإدريسي</span>
+          </button>
 
-        {/* Zone 2: 5 concise single-line nav links */}
-        <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-7">
-          {NAV_ITEMS.map((item) => {
-            const active = activeView === item.id;
-            return (
+          {/* Zone 2: Desktop Nav (hidden in forced mobile mode) */}
+          {!forceMobile && (
+            <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-6 lg:gap-7">
+              {NAV_ITEMS.map((item) => {
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className={`relative py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active ? 'text-ink font-semibold' : 'text-ink-muted hover:text-ink'
+                    }`}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    {item.label}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="block h-0.5 bg-accent rounded-full absolute -bottom-1 right-0 left-0"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          {/* Zone 3: Display Fit Popover + Account */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Compact Display Fit / Font / Eye-Care Menu */}
+            <div className="relative" ref={displayRef}>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => onNavigate(item.id)}
-                className={`relative py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? 'text-ink font-semibold' : 'text-ink-muted hover:text-ink'
+                onClick={() => {
+                  setDisplayOpen((prev) => !prev);
+                  setMenuOpen(false);
+                }}
+                aria-label="ملاءمة العرض والمظهر"
+                title="ملاءمة العرض (موبايل / كمبيوتر / ليلي / حجم الخط)"
+                aria-expanded={displayOpen}
+                className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                  displayOpen || displayPrefs.theme !== 'light' || displayPrefs.deviceFit !== 'auto'
+                    ? 'bg-accent-soft border-accent/30 text-accent'
+                    : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink hover:border-accent/40'
                 }`}
-                aria-current={active ? 'page' : undefined}
               >
-                {item.label}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="block h-0.5 bg-accent rounded-full absolute -bottom-1 right-0 left-0"
-                  />
-                )}
+                <MonitorSmartphone className="w-4 h-4" aria-hidden="true" />
               </button>
-            );
-          })}
-        </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="relative flex items-center shrink-0" ref={menuRef}>
-          {authLoading ? (
-            <div className="h-9 w-24 rounded-lg bg-surface-muted animate-pulse" aria-hidden="true" />
-          ) : showAccountMenu ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent-soft text-accent text-sm font-semibold hover:bg-accent hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                aria-expanded={menuOpen}
-              >
-                <UserIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="max-w-[110px] truncate">{activeLabel}</span>
-              </button>
-              {menuOpen && (
-                <div className="absolute left-0 top-12 w-60 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
-                  <div className="px-3 py-2 border-b border-border-hairline mb-1">
-                    <p className="text-sm font-semibold text-ink truncate">
-                      {activeStudent ? activeStudent.name : user?.displayName || parentFirstName}
-                    </p>
-                    <p className="text-xs text-ink-muted truncate" dir={user && !activeStudent ? 'ltr' : 'rtl'}>
-                      {activeStudent
-                        ? 'ملف الطالب النشط'
-                        : user?.email || 'حساب محلي على الجهاز'}
-                    </p>
+              {displayOpen && (
+                <div className="fixed sm:absolute left-3 sm:left-0 top-15 sm:top-12 w-[calc(100vw-24px)] sm:w-72 bg-surface border border-border-hairline rounded-2xl shadow-xl p-4 space-y-3.5 z-50">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-ink-muted">ملاءمة حجم الشاشة</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'auto' as const, label: 'تلقائي', icon: MonitorSmartphone },
+                        { id: 'mobile' as const, label: 'موبايل', icon: Smartphone },
+                        { id: 'desktop' as const, label: 'كمبيوتر', icon: Monitor },
+                      ].map((opt) => {
+                        const Icon = opt.icon;
+                        const active = displayPrefs.deviceFit === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFit(opt.id)}
+                            className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-accent text-white border-accent'
+                                : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" aria-hidden="true" />
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenStudents();
-                    }}
-                    className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
-                  >
-                    <Users className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />
-                    تبديل الطالب / ملفات الأبناء
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onNavigate('progress');
-                    }}
-                    className="w-full text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
-                  >
-                    لوحة متابعة ولي الأمر
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenAbout();
-                    }}
-                    className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
-                  >
-                    <Info className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                    عن التطبيق والمطور
-                  </button>
-                  <div className="border-t border-border-hairline my-1" />
-                  {user ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onSignOut();
-                      }}
-                      className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-danger hover:bg-danger-soft transition-colors cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      تسجيل الخروج
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onSignIn();
-                      }}
-                      className="w-full text-right px-3 py-2 rounded-lg text-sm font-semibold text-accent hover:bg-accent-soft transition-colors cursor-pointer"
-                    >
-                      تسجيل دخول ولي الأمر (حفظ سحابي)
-                    </button>
-                  )}
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-ink-muted">إضاءة القراءة والمذاكرة</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'light' as const, label: 'فاتح', icon: Sun },
+                        { id: 'warm' as const, label: 'دافئ', icon: BookOpen },
+                        { id: 'dark' as const, label: 'ليلي', icon: Moon },
+                      ].map((opt) => {
+                        const Icon = opt.icon;
+                        const active = displayPrefs.theme === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setTheme(opt.id)}
+                            className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#15489E] text-white border-[#15489E]'
+                                : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" aria-hidden="true" />
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-ink-muted">حجم الخط للراحة البصرية</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'normal' as const, label: 'عادي' },
+                        { id: 'large' as const, label: 'كبير' },
+                        { id: 'xlarge' as const, label: 'كبير جداً' },
+                      ].map((opt) => {
+                        const active = displayPrefs.fontScale === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFontScale(opt.id)}
+                            className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-accent-soft text-accent border-accent/40'
+                                : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              تسجيل الدخول
-            </button>
-          )}
-        </div>
-      </div>
+            </div>
 
-      {/* Compact mobile nav row */}
+            {/* Account / Students Trigger */}
+            <div className="relative" ref={menuRef}>
+              {authLoading ? (
+                <div className="h-9 w-20 rounded-lg bg-surface-muted animate-pulse" aria-hidden="true" />
+              ) : showAccountMenu ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen((prev) => !prev);
+                      setDisplayOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-accent-soft text-accent text-xs sm:text-sm font-semibold hover:bg-accent hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    aria-expanded={menuOpen}
+                  >
+                    <UserIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="max-w-[85px] sm:max-w-[110px] truncate">{activeLabel}</span>
+                  </button>
+                  {menuOpen && (
+                    <div className="absolute left-0 top-12 w-60 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
+                      <div className="px-3 py-2 border-b border-border-hairline mb-1">
+                        <p className="text-sm font-semibold text-ink truncate">
+                          {activeStudent ? activeStudent.name : user?.displayName || parentFirstName}
+                        </p>
+                        <p
+                          className="text-xs text-ink-muted truncate"
+                          dir={user && !activeStudent ? 'ltr' : 'rtl'}
+                        >
+                          {activeStudent
+                            ? 'ملف الطالب النشط'
+                            : user?.email || 'حساب محلي على الجهاز'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenStudents();
+                        }}
+                        className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <Users className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />
+                        تبديل الطالب / ملفات الأبناء
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onNavigate('progress');
+                        }}
+                        className="w-full text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        لوحة متابعة ولي الأمر
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAbout();
+                        }}
+                        className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-ink hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <Info className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                        عن التطبيق والمطور
+                      </button>
+                      <div className="border-t border-border-hairline my-1" />
+                      {user ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onSignOut();
+                          }}
+                          className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          تسجيل الخروج
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onSignIn();
+                          }}
+                          className="w-full text-right px-3 py-2 rounded-lg text-sm font-semibold text-accent hover:bg-accent-soft transition-colors cursor-pointer"
+                        >
+                          مزامنة سحابية عبر Google
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenStudents}
+                  className="px-3 sm:px-4 py-2 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  ملفات الأبناء
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Native-like Thumb-Friendly Bottom Bar for Mobile & Forced Mobile Mode */}
       <nav
-        aria-label="التنقل على الهاتف"
-        className="flex md:hidden items-center justify-around border-t border-border-hairline px-2 h-11 bg-surface"
+        aria-label="التنقل السفلي"
+        className={`fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-border-hairline no-print pb-[env(safe-area-inset-bottom)] ${
+          forceMobile ? 'flex max-w-[440px] mx-auto shadow-lg' : 'flex md:hidden'
+        } items-stretch justify-around h-16`}
       >
         {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
           const active = activeView === item.id;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                active ? 'text-accent bg-accent-soft' : 'text-ink-muted'
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                active ? 'text-accent' : 'text-ink-muted hover:text-ink'
               }`}
+              aria-current={active ? 'page' : undefined}
             >
-              {item.label}
+              <span
+                className={`p-1 rounded-lg transition-colors ${
+                  active ? 'bg-accent-soft' : ''
+                }`}
+              >
+                <Icon className="w-4.5 h-4.5" aria-hidden="true" />
+              </span>
+              <span className="truncate">{item.shortLabel}</span>
             </button>
           );
         })}
       </nav>
-    </header>
+    </>
   );
 }

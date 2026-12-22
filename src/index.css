@@ -53,6 +53,106 @@
   }
 }
 
+/* ================= Display Fit, Font Scale & Eye-Care Reading Themes ================= */
+html[data-font-scale='large'] {
+  font-size: 17.5px;
+}
+
+html[data-font-scale='xlarge'] {
+  font-size: 19px;
+}
+
+html[data-reading-theme='warm'] {
+  --color-canvas: #FBF6EC;
+  --color-surface: #FFFDF7;
+  --color-surface-muted: #F2E9D8;
+  --color-border-hairline: #E2D5BE;
+  --color-ink: #2C2418;
+  --color-ink-muted: #665842;
+  --color-accent-soft: #E5EFE8;
+}
+
+html[data-reading-theme='dark'] {
+  --color-canvas: #0E1716;
+  --color-surface: #152220;
+  --color-surface-muted: #1D2E2B;
+  --color-border-hairline: #273C38;
+  --color-ink: #EAF3F1;
+  --color-ink-muted: #9CB4AE;
+  --color-accent: #1B9984;
+  --color-accent-hover: #147E6C;
+  --color-accent-soft: #133831;
+  --color-gold: #E0B24C;
+  --color-gold-soft: #2E2716;
+  --color-success: #34D399;
+  --color-success-soft: #123328;
+  --color-danger: #F87171;
+  --color-danger-soft: #3A1919;
+}
+
+html[data-reading-theme='dark'] .bg-\[\#F0F5FC\],
+html[data-reading-theme='dark'] .bg-\[\#EEF2FC\],
+html[data-reading-theme='dark'] .bg-\[\#F3F8F6\],
+html[data-reading-theme='dark'] .bg-\[\#F3F7FC\],
+html[data-reading-theme='dark'] .bg-\[\#FFFDF7\] {
+  background-color: var(--color-surface-muted) !important;
+}
+
+html[data-reading-theme='dark'] .text-\[\#15489E\] {
+  color: #7DB0FF !important;
+}
+
+html[data-device-fit='mobile'] body {
+  background-color: var(--color-surface-muted);
+}
+
+html[data-device-fit='mobile'] #app-shell {
+  max-width: 440px;
+  margin-inline: auto;
+  background-color: var(--color-canvas);
+  box-shadow: 0 0 0 1px var(--color-border-hairline), 0 12px 40px rgba(0, 0, 0, 0.12);
+  padding-bottom: 4.75rem;
+}
+
+html[data-device-fit='desktop'] #app-shell {
+  max-width: 100%;
+}
+
+html,
+body,
+#app-shell {
+  overflow-x: clip;
+}
+
+@media (max-width: 767px) {
+  #app-shell {
+    padding-bottom: 4.75rem;
+  }
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+@media print {
+  html[data-reading-theme='dark'],
+  html[data-reading-theme='warm'] {
+    --color-canvas: #FFFFFF;
+    --color-surface: #FFFFFF;
+    --color-ink: #000000;
+    --color-ink-muted: #333333;
+    --color-border-hairline: #999999;
+  }
+  html[data-device-fit='mobile'] #app-shell {
+    max-width: 100% !important;
+    box-shadow: none !important;
+    padding-bottom: 0 !important;
+  }
+}
+
+
 .flashcard-stage {
   perspective: 1200px;
 }

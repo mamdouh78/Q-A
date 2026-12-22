@@ -16,16 +16,24 @@ import { UpdatePromptBanner } from './components/UpdatePromptBanner';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { BOOK_STYLE_QUESTIONS } from './data/bookStyleExams';
 import { COMPREHENSIVE_MIDYEAR_2027 } from './data/comprehensiveMidyear2027';
+import { EXAM_NIGHT_BANK_2027 } from './data/examNightBank2027';
 import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
 import { BUILT_IN_GRADES } from './data/grades';
 import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
 import { recordDailyActivity } from './lib/achievements';
+import {
+  type DisplayPrefs,
+  applyDisplayPrefs,
+  loadDisplayPrefs,
+  saveDisplayPrefs,
+} from './lib/displayPrefs';
 import { saveOfflineSnapshot, type ImportedQuestionInput } from './lib/offlineExport';
 import {
   auth,
   ensureUserProfile,
   getAuthErrorMessage,
+  isFirestoreOfflineError,
   loadUserStudyData,
   recordQuizAttempt,
   removeCustomGrade,
@@ -121,6 +129,7 @@ function AlIdrisiApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
+  const [cloudOffline, setCloudOffline] = useState(false);
 
   const [activeView, setActiveView] = useState<ActiveView>('home');
   const [selectedGradeId, setSelectedGradeId] = useState<string>('grade-4p');
@@ -151,6 +160,12 @@ function AlIdrisiApp() {
   });
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+  const [displayPrefs, setDisplayPrefs] = useState<DisplayPrefs>(() => loadDisplayPrefs());
+
+  useEffect(() => {
+    applyDisplayPrefs(displayPrefs);
+    saveDisplayPrefs(displayPrefs);
+  }, [displayPrefs]);
 
   const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
     setToast({ text, tone });
@@ -171,6 +186,7 @@ function AlIdrisiApp() {
         try {
           const profile = await ensureUserProfile(currentUser);
           const data = await loadUserStudyData(currentUser.uid);
+          setCloudOffline(false);
           setSelectedGradeId(profile.selectedGradeId || 'grade-4p');
           setSelectedTerm(profile.selectedTerm || 'all');
           setStudents(data.students);
@@ -184,12 +200,31 @@ function AlIdrisiApp() {
           setAllProgressDocs(data.progressMap);
           setQuizAttempts(data.quizAttempts);
         } catch (err) {
-          console.error(err);
-          showToast('تعذّر تحميل بيانات حسابك من السحابة مؤقتاً.', 'error');
+          if (isFirestoreOfflineError(err)) {
+            setCloudOffline(true);
+            const guest = loadGuestStore();
+            setStudents(guest.students);
+            setActiveStudentId(
+              guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
+                ? guest.activeStudentId
+                : null,
+            );
+            setCustomGrades(guest.customGrades);
+            setCustomQuestions(guest.customQuestions);
+            setAllProgressDocs(guest.progressMap);
+            setQuizAttempts(guest.quizAttempts);
+            setSelectedGradeId(guest.selectedGradeId);
+            setSelectedTerm(guest.selectedTerm);
+            showToast('الاتصال بالسحابة غير متاح حالياً — تم تشغيل بياناتك المحلية بأمان.');
+          } else {
+            console.error(err);
+            showToast('تعذّر تحميل بيانات حسابك من السحابة مؤقتاً.', 'error');
+          }
         } finally {
           setDataLoading(false);
         }
       } else {
+        setCloudOffline(false);
         const guest = loadGuestStore();
         setStudents(guest.students);
         setActiveStudentId(
@@ -208,9 +243,9 @@ function AlIdrisiApp() {
     return unsub;
   }, [showToast]);
 
-  // Persist guest store when signed out
+  // Persist guest store when signed out or when Firestore is temporarily offline
   useEffect(() => {
-    if (authLoading || user) return;
+    if (authLoading || (user && !cloudOffline)) return;
     saveGuestStore({
       students,
       activeStudentId,
@@ -224,6 +259,7 @@ function AlIdrisiApp() {
   }, [
     authLoading,
     user,
+    cloudOffline,
     students,
     activeStudentId,
     customGrades,
@@ -257,6 +293,7 @@ function AlIdrisiApp() {
     () => [
       ...customQuestions,
       ...BOOK_STYLE_QUESTIONS,
+      ...EXAM_NIGHT_BANK_2027,
       ...COMPREHENSIVE_MIDYEAR_2027,
       ...MIDYEAR_EXAM_QUESTIONS,
       ...BUILT_IN_QUESTIONS,
@@ -290,15 +327,19 @@ function AlIdrisiApp() {
 
   const handleChangeGrade = (gradeId: string) => {
     setSelectedGradeId(gradeId);
-    if (user && gradeId !== 'all') {
-      updateUserPreferences(user.uid, { selectedGradeId: gradeId }).catch(() => {});
+    if (user && !cloudOffline && gradeId !== 'all') {
+      updateUserPreferences(user.uid, { selectedGradeId: gradeId }).catch((err) => {
+        if (isFirestoreOfflineError(err)) setCloudOffline(true);
+      });
     }
   };
 
   const handleChangeTerm = (term: TermFilter) => {
     setSelectedTerm(term);
-    if (user) {
-      updateUserPreferences(user.uid, { selectedTerm: term }).catch(() => {});
+    if (user && !cloudOffline) {
+      updateUserPreferences(user.uid, { selectedTerm: term }).catch((err) => {
+        if (isFirestoreOfflineError(err)) setCloudOffline(true);
+      });
     }
   };
 
@@ -311,11 +352,13 @@ function AlIdrisiApp() {
     } else {
       showToast('تم التبديل إلى وضع ولي الأمر العام.');
     }
-    if (user) {
+    if (user && !cloudOffline) {
       updateUserPreferences(user.uid, {
         activeStudentId: studentId,
         ...(chosen ? { selectedGradeId: chosen.gradeId } : {}),
-      }).catch(() => {});
+      }).catch((err) => {
+        if (isFirestoreOfflineError(err)) setCloudOffline(true);
+      });
     }
   };
 
@@ -325,28 +368,33 @@ function AlIdrisiApp() {
   ): Promise<StudentProfile> => {
     setSaving(true);
     try {
-      if (user) {
+    if (user && !cloudOffline) {
+      try {
         const saved = await saveStudentProfile(user.uid, input, existingId);
         setStudents((prev) =>
           existingId ? prev.map((s) => (s.id === existingId ? saved : s)) : [...prev, saved],
         );
         showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${saved.name} بنجاح.`);
         return saved;
+      } catch (err) {
+        if (!isFirestoreOfflineError(err)) throw err;
+        setCloudOffline(true);
       }
-      const localSt: StudentProfile = {
-        id: existingId || generateDocId('st'),
-        ownerId: 'guest',
-        name: input.name,
-        gradeId: input.gradeId,
-        note: input.note,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      setStudents((prev) =>
-        existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
-      );
-      showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
-      return localSt;
+    }
+    const localSt: StudentProfile = {
+      id: existingId || generateDocId('st'),
+      ownerId: user?.uid || 'guest',
+      name: input.name,
+      gradeId: input.gradeId,
+      note: input.note,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    setStudents((prev) =>
+      existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
+    );
+    showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
+    return localSt;
     } finally {
       setSaving(false);
     }
@@ -356,15 +404,19 @@ function AlIdrisiApp() {
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
     if (activeStudentId === studentId) {
       setActiveStudentId(null);
-      if (user) updateUserPreferences(user.uid, { activeStudentId: null }).catch(() => {});
+      if (user && !cloudOffline) updateUserPreferences(user.uid, { activeStudentId: null }).catch(() => {});
     }
-    if (user) {
+    if (user && !cloudOffline) {
       try {
         await removeStudentProfile(user.uid, studentId);
       } catch (err) {
-        console.error(err);
-        showToast('تعذّر حذف ملف الطالب من السحابة.', 'error');
-        return;
+        if (isFirestoreOfflineError(err)) {
+          setCloudOffline(true);
+        } else {
+          console.error(err);
+          showToast('تعذّر حذف ملف الطالب من السحابة.', 'error');
+          return;
+        }
       }
     }
     showToast('تم حذف ملف الطالب.');
@@ -409,12 +461,16 @@ function AlIdrisiApp() {
     }
     setAllProgressDocs((prev) => ({ ...prev, [docKey]: next }));
 
-    if (user) {
+    if (user && !cloudOffline) {
       try {
         await upsertQuestionProgress(user.uid, { ...next, ownerId: user.uid }, !existing);
       } catch (err) {
-        console.error(err);
-        showToast('تعذّر مزامنة التقدم مع السحابة.', 'error');
+        if (isFirestoreOfflineError(err)) {
+          setCloudOffline(true);
+        } else {
+          console.error(err);
+          showToast('تعذّر مزامنة التقدم مع السحابة.', 'error');
+        }
       }
     }
   };
@@ -481,7 +537,7 @@ function AlIdrisiApp() {
     if (total <= 0) return;
     recordDailyActivity();
     const scorePercent = Math.round((correct / total) * 100);
-    if (user) {
+    if (user && !cloudOffline) {
       try {
         const saved = await recordQuizAttempt(user.uid, {
           gradeId,
@@ -495,27 +551,32 @@ function AlIdrisiApp() {
           examCategory: meta?.examCategory,
         });
         setQuizAttempts((prev) => [saved, ...prev]);
+        return;
       } catch (err) {
-        console.error(err);
+        if (isFirestoreOfflineError(err)) {
+          setCloudOffline(true);
+        } else {
+          console.error(err);
+          return;
+        }
       }
-    } else {
-      const localAttempt: QuizAttempt = {
-        id: generateDocId('la'),
-        ownerId: 'guest',
-        studentId: activeStudent?.id,
-        studentName: activeStudent?.name,
-        examTitle: meta?.examTitle,
-        examCategory: meta?.examCategory,
-        gradeId,
-        subjectId,
-        term,
-        totalQuestions: total,
-        correctAnswers: correct,
-        scorePercent,
-        createdAt: Date.now(),
-      };
-      setQuizAttempts((prev) => [localAttempt, ...prev].slice(0, 100));
     }
+    const localAttempt: QuizAttempt = {
+      id: generateDocId('la'),
+      ownerId: user?.uid || 'guest',
+      studentId: activeStudent?.id,
+      studentName: activeStudent?.name,
+      examTitle: meta?.examTitle,
+      examCategory: meta?.examCategory,
+      gradeId,
+      subjectId,
+      term,
+      totalQuestions: total,
+      correctAnswers: correct,
+      scorePercent,
+      createdAt: Date.now(),
+    };
+    setQuizAttempts((prev) => [localAttempt, ...prev].slice(0, 100));
   };
 
   const handleSaveQuestion = async (
@@ -524,17 +585,25 @@ function AlIdrisiApp() {
   ) => {
     setSaving(true);
     try {
-      if (user) {
-        const saved = await saveCustomQuestion(user.uid, data, existingId);
-        setCustomQuestions((prev) =>
-          existingId ? prev.map((q) => (q.id === existingId ? saved : q)) : [saved, ...prev],
-        );
-      } else {
+      let savedRemotely = false;
+      if (user && !cloudOffline) {
+        try {
+          const saved = await saveCustomQuestion(user.uid, data, existingId);
+          setCustomQuestions((prev) =>
+            existingId ? prev.map((q) => (q.id === existingId ? saved : q)) : [saved, ...prev],
+          );
+          savedRemotely = true;
+        } catch (err) {
+          if (!isFirestoreOfflineError(err)) throw err;
+          setCloudOffline(true);
+        }
+      }
+      if (!savedRemotely) {
         const localQ: StudyQuestion = {
           ...data,
           id: existingId || generateDocId('cq'),
           isCustom: true,
-          ownerId: 'guest',
+          ownerId: user?.uid || 'guest',
           updatedAt: Date.now(),
           createdAt: Date.now(),
         };
@@ -551,13 +620,17 @@ function AlIdrisiApp() {
   const handleDeleteQuestion = async (q: StudyQuestion) => {
     if (!q.isCustom) return;
     setCustomQuestions((prev) => prev.filter((item) => item.id !== q.id));
-    if (user) {
+    if (user && !cloudOffline) {
       try {
         await removeCustomQuestion(user.uid, q.id);
       } catch (err) {
-        console.error(err);
-        showToast('تعذّر حذف السؤال من السحابة.', 'error');
-        return;
+        if (isFirestoreOfflineError(err)) {
+          setCloudOffline(true);
+        } else {
+          console.error(err);
+          showToast('تعذّر حذف السؤال من السحابة.', 'error');
+          return;
+        }
       }
     }
     showToast('تم حذف السؤال.');
@@ -571,10 +644,18 @@ function AlIdrisiApp() {
   }) => {
     setSaving(true);
     try {
-      if (user) {
-        const saved = await saveCustomGrade(user.uid, input);
-        setCustomGrades((prev) => [...prev, saved]);
-      } else {
+      let savedRemotely = false;
+      if (user && !cloudOffline) {
+        try {
+          const saved = await saveCustomGrade(user.uid, input);
+          setCustomGrades((prev) => [...prev, saved]);
+          savedRemotely = true;
+        } catch (err) {
+          if (!isFirestoreOfflineError(err)) throw err;
+          setCloudOffline(true);
+        }
+      }
+      if (!savedRemotely) {
         const localGrade: GradeDefinition = {
           id: generateDocId('cg'),
           name: input.name,
@@ -600,13 +681,17 @@ function AlIdrisiApp() {
     if (selectedGradeId === gradeId) {
       setSelectedGradeId('grade-4p');
     }
-    if (user) {
+    if (user && !cloudOffline) {
       try {
         await removeCustomGrade(user.uid, gradeId);
       } catch (err) {
-        console.error(err);
-        showToast('تعذّر حذف الصف من السحابة.', 'error');
-        return;
+        if (isFirestoreOfflineError(err)) {
+          setCloudOffline(true);
+        } else {
+          console.error(err);
+          showToast('تعذّر حذف الصف من السحابة.', 'error');
+          return;
+        }
       }
     }
     showToast('تم حذف الصف المخصص.');
@@ -614,22 +699,27 @@ function AlIdrisiApp() {
 
   const handleImportQuestions = async (items: ImportedQuestionInput[]) => {
     const added: StudyQuestion[] = [];
-    if (user) {
-      for (const item of items) {
-        const saved = await saveCustomQuestion(user.uid, item);
-        added.push(saved);
+    let offlineHit = cloudOffline;
+    for (const item of items) {
+      if (user && !offlineHit) {
+        try {
+          const saved = await saveCustomQuestion(user.uid, item);
+          added.push(saved);
+          continue;
+        } catch (err) {
+          if (!isFirestoreOfflineError(err)) throw err;
+          offlineHit = true;
+          setCloudOffline(true);
+        }
       }
-    } else {
-      for (const item of items) {
-        added.push({
-          ...item,
-          id: generateDocId('imp'),
-          isCustom: true,
-          ownerId: 'guest',
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        });
-      }
+      added.push({
+        ...item,
+        id: generateDocId('imp'),
+        isCustom: true,
+        ownerId: user?.uid || 'guest',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
     }
     setCustomQuestions((prev) => [...added, ...prev]);
     saveOfflineSnapshot(allGrades, [...added, ...allQuestions]);
@@ -659,6 +749,8 @@ function AlIdrisiApp() {
           authLoading={authLoading}
           activeStudent={activeStudent}
           studentsCount={students.length}
+          displayPrefs={displayPrefs}
+          onChangeDisplayPrefs={setDisplayPrefs}
           onOpenStudents={() => setStudentModalOpen(true)}
           onOpenAbout={() => setAboutModalOpen(true)}
           onSignIn={handleSignIn}
@@ -904,7 +996,11 @@ function AlIdrisiApp() {
           <div
             role="status"
             aria-live="polite"
-            className={`fixed bottom-5 left-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border transition-opacity ${
+            className={`fixed z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border transition-opacity ${
+              displayPrefs.deviceFit === 'mobile'
+                ? 'bottom-20 left-4 right-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[408px] sm:right-auto'
+                : 'bottom-20 md:bottom-5 left-4 right-4 sm:right-auto sm:left-5'
+            } ${
               toast.tone === 'error'
                 ? 'bg-danger text-white border-danger'
                 : 'bg-ink text-white border-ink'

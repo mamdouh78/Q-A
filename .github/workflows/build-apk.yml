@@ -83,6 +83,43 @@ jobs:
           sed -i "s/versionName \"[^\"]*\"/versionName \"${{ steps.ver.outputs.app_version }}\"/" android/app/build.gradle
           npx cap sync android
 
+      - name: Ensure Arabic app name in Android resources & manifest
+        run: |
+          mkdir -p android/app/src/main/res/values android/app/src/main/res/values-ar
+          cat > android/app/src/main/res/values/strings.xml <<'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">سؤال وجواب - الإدريسي</string>
+              <string name="title_activity_main">سؤال وجواب - الإدريسي</string>
+              <string name="package_name">com.alidrisi.qa</string>
+              <string name="custom_url_scheme">com.alidrisi.qa</string>
+          </resources>
+          EOF
+          cat > android/app/src/main/res/values-ar/strings.xml <<'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">سؤال وجواب - الإدريسي</string>
+              <string name="title_activity_main">سؤال وجواب - الإدريسي</string>
+              <string name="package_name">com.alidrisi.qa</string>
+              <string name="custom_url_scheme">com.alidrisi.qa</string>
+          </resources>
+          EOF
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/src/main/AndroidManifest.xml';
+            let xml = fs.readFileSync(p, 'utf8');
+            xml = xml.replace(/<application([^>]*?)android:label=\"[^\"]*\"/, '<application\$1android:label=\"@string/app_name\"');
+            if (!/<application[^>]*android:label=/.test(xml)) {
+              xml = xml.replace('<application', '<application android:label=\"@string/app_name\"');
+            }
+            xml = xml.replace(/<activity([^>]*?)android:label=\"[^\"]*\"/, '<activity\$1android:label=\"@string/title_activity_main\"');
+            if (!/<activity[^>]*android:label=/.test(xml)) {
+              xml = xml.replace('<activity', '<activity android:label=\"@string/title_activity_main\"');
+            }
+            fs.writeFileSync(p, xml, 'utf8');
+          "
+          cat android/app/src/main/res/values-ar/strings.xml
+
       - name: Apply custom blue app icon
         run: |
           if ! command -v convert >/dev/null 2>&1; then
@@ -106,6 +143,15 @@ jobs:
               fi
             fi
           done
+          if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
+            sed -i "s/#[0-9A-Fa-f]\{6\}/#142D87/g" android/app/src/main/res/values/ic_launcher_background.xml
+          fi
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#142D87</color>
+          </resources>
+          EOF
 
       - name: Build APK (Signed Release if keystore secrets exist, else Debug)
         env:

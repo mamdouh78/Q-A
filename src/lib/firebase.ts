@@ -51,8 +51,7 @@ const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(
   app,
   {
-    experimentalForceLongPolling: true,
-    experimentalLongPollingOptions: { timeoutSeconds: 5 },
+    experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
   },
   firebaseConfig.firestoreDatabaseId,
@@ -87,11 +86,33 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export class FirestoreOfflineError extends Error {
+  constructor(message = 'Firestore backend is currently unreachable (offline mode).') {
+    super(message);
+    this.name = 'FirestoreOfflineError';
+  }
+}
+
+export function isFirestoreOfflineError(error: unknown): boolean {
+  if (error instanceof FirestoreOfflineError) return true;
+  const code = (error as { code?: string } | null)?.code;
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    code === 'unavailable' ||
+    msg.includes('the client is offline') ||
+    msg.includes('Could not reach Cloud Firestore backend') ||
+    msg.includes('Failed to get document because the client is offline')
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
 ): never {
+  if (isFirestoreOfflineError(error)) {
+    throw new FirestoreOfflineError();
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -177,6 +198,9 @@ function clampStr(value: string | undefined, max: number): string {
  * Ensures the root /users/{uid} document exists before subcollection writes (Master Gate).
  */
 export async function ensureUserProfile(user: User, defaultGradeId = 'grade-4p'): Promise<UserProfile> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new FirestoreOfflineError();
+  }
   const uid = user.uid;
   const path = `users/${uid}`;
   try {

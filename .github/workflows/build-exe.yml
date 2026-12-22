@@ -178,7 +178,7 @@ jobs:
             ],
             "win": {
               "target": ["nsis", "portable"],
-              "icon": "public/pwa-512x512.png"
+              "icon": "public/app-icon.ico"
             },
             "nsis": {
               "oneClick": false,

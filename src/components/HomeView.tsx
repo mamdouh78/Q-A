@@ -151,7 +151,7 @@ export function HomeView({
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">ألعاب وتحديات</span>
           <span className="font-display text-lg font-extrabold text-accent tabular-nums">
-            {toArabicDigits(10)}
+            {toArabicDigits(11)}
           </span>
         </div>
         <div className="px-4 py-3 flex items-center justify-between gap-2">
@@ -256,7 +256,7 @@ export function HomeView({
                   الألعاب والتحديات التفاعلية
                 </h2>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  تحدي السرعة، سلّم المعرفة، رتّب الجملة، مؤقت التركيز، ذاكرة وقاموس ناطق.
+                  ورقة إنقاذ ليلة الامتحان، تحدي السرعة، سلّم المعرفة، رتّب الجملة، ذاكرة وقاموس ناطق.
                 </p>
               </div>
             </button>

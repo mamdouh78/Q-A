@@ -142,15 +142,20 @@ export function StudentSwitcherModal({
         <div className="p-6 overflow-y-auto space-y-5">
           {!isParentSignedIn && (
             <div className="bg-accent-soft/70 border border-accent/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs sm:text-sm text-ink leading-relaxed">
-                سجّل دخولك بحساب ولي الأمر لحفظ ملفات الأبناء ونتائج امتحاناتهم على السحابة ومتابعتها من أي جهاز.
-              </p>
+              <div className="space-y-1">
+                <p className="text-xs sm:text-sm font-semibold text-ink leading-relaxed">
+                  كل بيانات الأبناء والدرجات والمكافآت تُحفظ تلقائياً على هذا الجهاز بدون الحاجة لتسجيل الدخول.
+                </p>
+                <p className="text-[11px] text-ink-muted leading-relaxed">
+                  تسجيل الدخول عبر Google اختياري للمزامنة السحابية فقط (يتطلب تفعيل نطاق التطبيق داخل إعدادات Firebase Authentication).
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={onSignInParent}
                 className="px-4 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                تسجيل دخول ولي الأمر
+                مزامنة عبر Google (اختياري)
               </button>
             </div>
           )}
