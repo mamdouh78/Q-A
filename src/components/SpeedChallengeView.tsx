@@ -27,12 +27,15 @@ import {
   shuffleQuestionOptions,
 } from '../lib/questionRotation';
 import {
+  SOUND_MUTE_EVENT,
   isSoundMuted,
+  pickPraisePhrase,
   playCelebrationSound,
   playCorrectSound,
   playTickSound,
   playWrongSound,
   setSoundMuted,
+  speakEncouragement,
 } from '../lib/soundEffects';
 import type {
   ExamCategory,
@@ -41,6 +44,7 @@ import type {
   StudyQuestion,
   TermFilter,
 } from '../types';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 import { speakText } from './InteractiveExamLab';
 
 interface SpeedChallengePanelProps {
@@ -92,6 +96,20 @@ export function SpeedChallengePanel({
   const [pickedState, setPickedState] = useState<{ val: number | boolean; ok: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [freshnessRev, setFreshnessRev] = useState(0);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'big', message: '' });
+
+  const triggerCelebration = useCallback(
+    (mode: CelebrationMode, customMessage?: string, speak = false) => {
+      const msg = customMessage || pickPraisePhrase(mode);
+      setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+      if (speak) speakEncouragement(msg);
+    },
+    [],
+  );
 
   const finishRef = useRef<(finalCorrect: number, finalTotal: number) => void>(() => {});
   const advanceTimerRef = useRef<number | null>(null);
@@ -130,7 +148,16 @@ export function SpeedChallengePanel({
       setPhase('done');
       const pct = finalTotal > 0 ? Math.round((finalCorrect / finalTotal) * 100) : 0;
       recordLabCompletion('speed', pct);
-      playCelebrationSound();
+      if (pct >= 50) {
+        playCelebrationSound(true);
+        const msg =
+          pct >= 85
+            ? 'سرعة خارقة ونتيجة ممتازة! برافو!'
+            : pickPraisePhrase('big');
+        triggerCelebration('big', msg, true);
+      } else {
+        playCorrectSound();
+      }
       if (finalTotal > 0) {
         onFinishExam(gradeId, subjectScope, 'all', finalTotal, finalCorrect, {
           examTitle: `تحدي السرعة (${toArabicDigits(finalTotal)} سؤال) — ${activeGrade?.shortName || ''}`,
@@ -138,7 +165,7 @@ export function SpeedChallengePanel({
         });
       }
     },
-    [activeGrade, gradeId, onFinishExam, subjectScope],
+    [activeGrade, gradeId, onFinishExam, subjectScope, triggerCelebration],
   );
 
   useEffect(() => {
@@ -167,6 +194,15 @@ export function SpeedChallengePanel({
     return () => {
       if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    const onMuteChange = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      setMuted(typeof detail === 'boolean' ? detail : isSoundMuted());
+    };
+    window.addEventListener(SOUND_MUTE_EVENT, onMuteChange);
+    return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
   }, []);
 
   const toggleMute = () => {
@@ -222,8 +258,13 @@ export function SpeedChallengePanel({
     if (nextStreak > bestStreak) setBestStreak(nextStreak);
 
     if (isOk) {
-      if (nextStreak >= 3) playCelebrationSound();
-      else playCorrectSound();
+      if (nextStreak >= 3) {
+        playCelebrationSound(true);
+        triggerCelebration('mini', `سلسلة رائعة (${toArabicDigits(nextStreak)})! برافو عليك!`);
+      } else {
+        playCorrectSound();
+        triggerCelebration('mini');
+      }
     } else {
       playWrongSound();
     }
@@ -363,6 +404,11 @@ export function SpeedChallengePanel({
 
     return (
       <section className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
+        <CelebrationOverlay
+          triggerKey={celebration.key}
+          mode={celebration.mode}
+          message={celebration.message}
+        />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="font-mono text-sm font-bold text-ink tabular-nums">
@@ -518,6 +564,11 @@ export function SpeedChallengePanel({
 
   return (
     <section className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-10 text-center space-y-6">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       <div className="w-16 h-16 rounded-full bg-gold-soft text-gold flex items-center justify-center mx-auto">
         <Trophy className="w-8 h-8" aria-hidden="true" />
       </div>

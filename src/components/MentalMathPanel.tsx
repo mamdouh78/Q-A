@@ -1,10 +1,44 @@
-import { Calculator, CheckCircle2, Play, RotateCcw, XCircle } from 'lucide-react';
+import { Award, Calculator, CheckCircle2, Play, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toArabicDigits } from '../data/grades';
-import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
+import {
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
+import { speakSmart } from '../lib/speech';
+import { addBonusStars } from '../lib/starBank';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 
 type MathMode = 'table' | 'drill';
 type OpKind = 'mul' | 'add' | 'sub' | 'div';
+
+const MASTERED_TABLES_PREFIX = 'alidrisi_mul_mastered_v1_';
+
+function loadMasteredTables(studentId?: string | null): number[] {
+  try {
+    const raw = localStorage.getItem(`${MASTERED_TABLES_PREFIX}${studentId || 'guest'}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMasteredTable(tableNum: number, studentId?: string | null): number[] {
+  const prev = loadMasteredTables(studentId);
+  if (prev.includes(tableNum)) return prev;
+  const next = [...prev, tableNum];
+  try {
+    localStorage.setItem(`${MASTERED_TABLES_PREFIX}${studentId || 'guest'}`, JSON.stringify(next));
+  } catch {
+    // ignore quota errors
+  }
+  return next;
+}
 
 interface DrillQuestion {
   prompt: string;
@@ -55,7 +89,7 @@ function makeDrillQuestion(op: OpKind, selectedTable: number): DrillQuestion {
   };
 }
 
-export function MentalMathPanel() {
+export function MentalMathPanel({ studentId }: { studentId?: string | null }) {
   const [mode, setMode] = useState<MathMode>('table');
   const [tableNum, setTableNum] = useState<number>(6);
   const [op, setOp] = useState<OpKind>('mul');
@@ -64,11 +98,38 @@ export function MentalMathPanel() {
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState<number>(0);
   const [total, setTotal] = useState<number>(0);
+  const [streakInTable, setStreakInTable] = useState<number>(0);
+  const [masteredTables, setMasteredTables] = useState<number[]>(() =>
+    loadMasteredTables(studentId),
+  );
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'mini', message: '' });
+
+  const triggerCelebration = (mode: CelebrationMode, customMsg?: string, speak = false) => {
+    const msg = customMsg || pickPraisePhrase(mode);
+    setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+    if (speak) speakEncouragement(msg);
+  };
 
   const tableRows = useMemo(
     () => Array.from({ length: 12 }, (_, i) => ({ n: i + 1, res: tableNum * (i + 1) })),
     [tableNum],
   );
+
+  const speakRow = (a: number, b: number, res: number) => {
+    speakSmart(`${a} في ${b} يساوي ${res}`, { lang: 'ar', rate: 0.92 });
+  };
+
+  const speakWholeTable = () => {
+    const line = tableRows
+      .slice(0, 12)
+      .map((r) => `${tableNum} في ${r.n} يساوي ${r.res}`)
+      .join('. ');
+    speakSmart(`جدول ضرب ${tableNum}. ${line}`, { lang: 'ar', rate: 0.92 });
+  };
 
   const handlePick = (opt: number) => {
     if (picked !== null) return;
@@ -79,9 +140,28 @@ export function MentalMathPanel() {
     setTotal(nextTotal);
     setScore(nextScore);
     if (ok) {
-      if (nextScore > 0 && nextScore % 5 === 0) playCelebrationSound();
-      else playCorrectSound();
+      const nextStreak = streakInTable + 1;
+      setStreakInTable(nextStreak);
+      if (op === 'mul' && drillTable > 0 && nextStreak === 5 && !masteredTables.includes(drillTable)) {
+        const updated = saveMasteredTable(drillTable, studentId);
+        setMasteredTables(updated);
+        addBonusStars(3, studentId);
+        playCelebrationSound(true);
+        triggerCelebration(
+          'big',
+          `مبروك! أتقنت جدول ${toArabicDigits(drillTable)} وحصلت على شارة الإتقان (+٣ نجوم)!`,
+          true,
+        );
+      } else if (nextScore > 0 && nextScore % 5 === 0) {
+        addBonusStars(2, studentId);
+        playCelebrationSound(true);
+        triggerCelebration('big', `برافو! ${toArabicDigits(nextScore)} إجابات صحيحة (+٢ نجوم)!`, true);
+      } else {
+        playCorrectSound();
+        triggerCelebration('mini');
+      }
     } else {
+      setStreakInTable(0);
       playWrongSound();
     }
     window.setTimeout(() => {
@@ -92,6 +172,11 @@ export function MentalMathPanel() {
 
   return (
     <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gold-soft text-gold flex items-center justify-center shrink-0">
@@ -99,10 +184,10 @@ export function MentalMathPanel() {
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-ink">
-              جدول الضرب والحساب الذهني السريع
+              مدرّب جدول الضرب الناطق والحساب الذهني
             </h2>
-            <p className="text-xs text-ink-muted">
-              تصفّح أي جدول ضرب من ١ إلى ١٢ أو تدرّب مباشرة بالتصحيح الفوري.
+            <p className="text-xs text-ink-muted tabular-nums">
+              اضغط على أي سطر لسماع النطق · الجداول المتقنة: {toArabicDigits(masteredTables.length)} من ١٢
             </p>
           </div>
         </div>
@@ -121,6 +206,7 @@ export function MentalMathPanel() {
             type="button"
             onClick={() => {
               setMode('drill');
+              setStreakInTable(0);
               setCurrentQ(makeDrillQuestion(op, drillTable));
               setPicked(null);
             }}
@@ -136,48 +222,75 @@ export function MentalMathPanel() {
       {mode === 'table' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-1.5">
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setTableNum(n)}
-                className={`w-10 h-10 rounded-lg font-mono text-sm font-bold transition-colors cursor-pointer ${
-                  tableNum === n
-                    ? 'bg-accent text-white'
-                    : 'bg-canvas border border-border-hairline text-ink hover:border-accent'
-                }`}
-              >
-                {toArabicDigits(n)}
-              </button>
-            ))}
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
+              const mastered = masteredTables.includes(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setTableNum(n)}
+                  className={`relative w-11 h-11 rounded-xl font-mono text-sm font-bold transition-colors cursor-pointer ${
+                    tableNum === n
+                      ? 'bg-accent text-white shadow-xs'
+                      : mastered
+                        ? 'bg-gold-soft border border-gold/50 text-gold'
+                        : 'bg-canvas border border-border-hairline text-ink hover:border-accent'
+                  }`}
+                >
+                  {toArabicDigits(n)}
+                  {mastered && (
+                    <Award
+                      className={`w-3.5 h-3.5 absolute -top-1 -left-1 ${
+                        tableNum === n ? 'text-white' : 'text-gold'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {tableRows.map((row) => (
-              <div
+              <button
                 key={row.n}
-                className="rounded-xl bg-canvas border border-border-hairline px-3.5 py-2.5 flex items-center justify-between text-sm font-bold tabular-nums"
+                type="button"
+                onClick={() => speakRow(tableNum, row.n, row.res)}
+                className="rounded-xl bg-canvas border border-border-hairline hover:border-accent hover:bg-accent-soft/40 px-3.5 py-2.5 flex items-center justify-between text-sm font-bold tabular-nums transition-colors cursor-pointer"
+                title="اضغط لسماع النطق"
               >
-                <span className="text-ink">
+                <span className="text-ink inline-flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
                   {toArabicDigits(tableNum)} × {toArabicDigits(row.n)}
                 </span>
                 <span className="text-accent font-mono">= {toArabicDigits(row.res)}</span>
-              </div>
+              </button>
             ))}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={speakWholeTable}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-soft text-accent text-xs sm:text-sm font-bold hover:bg-accent hover:text-white transition-colors cursor-pointer"
+            >
+              <Volume2 className="w-4 h-4" aria-hidden="true" />
+              اسمع جدول {toArabicDigits(tableNum)} كاملاً
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setOp('mul');
                 setDrillTable(tableNum);
+                setStreakInTable(0);
                 setCurrentQ(makeDrillQuestion('mul', tableNum));
                 setMode('drill');
               }}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-white text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer"
             >
-              <Play className="w-4 h-4" />
+              <Play className="w-4 h-4" aria-hidden="true" />
               اختبر نفسك في جدول {toArabicDigits(tableNum)}
             </button>
           </div>

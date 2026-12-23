@@ -1,7 +1,14 @@
 import { CheckCircle2, LayoutGrid, RotateCcw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toArabicDigits } from '../data/grades';
-import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
+import {
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 
 interface CardPair {
   id: string;
@@ -78,6 +85,17 @@ export function MemoryMatchPanel() {
   const [matched, setMatched] = useState<string[]>([]);
   const [moves, setMoves] = useState<number>(0);
   const [locked, setLocked] = useState<boolean>(false);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'mini', message: '' });
+
+  const triggerCelebration = (mode: CelebrationMode, customMsg?: string, speak = false) => {
+    const msg = customMsg || pickPraisePhrase(mode);
+    setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+    if (speak) speakEncouragement(msg);
+  };
 
   const deck = MEMORY_DECKS.find((d) => d.id === deckId) || MEMORY_DECKS[0];
 
@@ -115,8 +133,13 @@ export function MemoryMatchPanel() {
         setMatched(nextMatched);
         setFlipped([]);
         setLocked(false);
-        if (nextMatched.length === deck.pairs.length) playCelebrationSound();
-        else playCorrectSound();
+        if (nextMatched.length === deck.pairs.length) {
+          playCelebrationSound(true);
+          triggerCelebration('big', 'رائع! ذاكرة قوية وأنهيت كل البطاقات!', true);
+        } else {
+          playCorrectSound();
+          triggerCelebration('mini', 'تطابق ممتاز!');
+        }
       } else {
         playWrongSound();
         window.setTimeout(() => {
@@ -129,6 +152,11 @@ export function MemoryMatchPanel() {
 
   return (
     <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">

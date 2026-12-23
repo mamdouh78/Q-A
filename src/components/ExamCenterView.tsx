@@ -16,7 +16,9 @@ import {
   Play,
   Printer,
   RotateCcw,
+  Sparkles,
   Square,
+  Star,
   Trophy,
   Users,
   Volume2,
@@ -29,17 +31,28 @@ import {
 } from '../data/interactiveExamActivities';
 import { MIDYEAR_EXAM_PAPERS, MINISTRY_EXAM_PAPERS } from '../data/midyearExams';
 import { ACADEMIC_YEAR, SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
+import { ClockTrainerPanel } from './ClockTrainerPanel';
+import { ExamCertificateModal } from './ExamCertificateModal';
 import { ExamNightPanel } from './ExamNightPanel';
+import { FamilyDuelPanel } from './FamilyDuelPanel';
 import { FocusTimerPanel } from './FocusTimerPanel';
+import { HandwritingBoardPanel } from './HandwritingBoardPanel';
 import { InteractiveExamLab, speakText, stopSpeaking } from './InteractiveExamLab';
 import { KnowledgeLadderPanel } from './KnowledgeLadderPanel';
 import { MemoryMatchPanel } from './MemoryMatchPanel';
 import { MentalMathPanel } from './MentalMathPanel';
+import { MiniStoriesPanel } from './MiniStoriesPanel';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { SentenceOrderPanel } from './SentenceOrderPanel';
 import { SpeedChallengePanel } from './SpeedChallengeView';
+import { SpinWheelPanel } from './SpinWheelPanel';
+import { SpotMistakePanel } from './SpotMistakePanel';
 import { TalkingDictionaryPanel } from './TalkingDictionaryPanel';
+import { TreasureBoxPanel } from './TreasureBoxPanel';
+import { UnitConverterPanel } from './UnitConverterPanel';
 import { VoiceDictationPanel } from './VoiceDictationPanel';
+import { WordScramblePanel } from './WordScramblePanel';
 import {
   buildExamWhatsAppText,
   buildWhatsAppShareUrl,
@@ -62,7 +75,13 @@ import {
   resetSeenHistory,
   shuffleQuestionOptions,
 } from '../lib/questionRotation';
-import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
+import {
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
 import type {
   ExamCategory,
   ExamPaperDefinition,
@@ -97,7 +116,7 @@ interface ExamCenterViewProps {
 }
 
 type ExamPhase = 'setup' | 'active' | 'result';
-type SetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'custom';
+type SetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'custom';
 type GradingMode = 'end' | 'instant';
 type PaperViewMode = 'paper' | 'single';
 type QuestionMixMode = 'full_paper' | 'objective_only';
@@ -353,6 +372,23 @@ export function ExamCenterView({
     title: string;
     onPick: (choice: 'islam' | 'christian') => void;
   } | null>(null);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'big', message: '' });
+  const [certOpen, setCertOpen] = useState(false);
+
+  const triggerCelebration = useCallback(
+    (mode: CelebrationMode, customMessage?: string, speak = false) => {
+      const msg = customMessage || pickPraisePhrase(mode);
+      setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+      if (speak) {
+        speakEncouragement(msg);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (religionTrack === 'islam' || religionTrack === 'christian') {
@@ -483,15 +519,23 @@ export function ExamCenterView({
       setReportCopied(false);
       setPhase('result');
       const pct = items.length > 0 ? Math.round((correctTotal / items.length) * 100) : 0;
-      if (pct >= 70) playCelebrationSound();
-      else playCorrectSound();
+      if (pct >= 60) {
+        playCelebrationSound(true);
+        const msg =
+          pct >= 85
+            ? 'ممتاز يا بطل! تفوّق يستحق التصفيق!'
+            : pickPraisePhrase('big');
+        triggerCelebration('big', msg, true);
+      } else {
+        playCorrectSound();
+      }
       onFinishExam(gradeId, meta.subjectScope, meta.term, items.length, correctTotal, {
         examTitle: meta.title,
         examCategory: meta.category,
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [gradeId, onFinishExam, onRecordAnswer],
+    [gradeId, onFinishExam, onRecordAnswer, triggerCelebration],
   );
 
   const latestState = useMemo(
@@ -758,8 +802,12 @@ export function ExamCenterView({
     setConfirmSubmit(false);
     if (gradingMode === 'instant' && q.type !== 'qa') {
       const ok = evaluateExamAnswer(q, val, selfOverrides).isCorrect;
-      if (ok) playCorrectSound();
-      else playWrongSound();
+      if (ok) {
+        playCorrectSound();
+        triggerCelebration('mini');
+      } else {
+        playWrongSound();
+      }
     }
   };
 
@@ -1012,12 +1060,25 @@ export function ExamCenterView({
       setupTab === 'speed' ||
       setupTab === 'ladder' ||
       setupTab === 'dictation' ||
+      setupTab === 'scramble' ||
+      setupTab === 'board' ||
+      setupTab === 'treasure' ||
+      setupTab === 'clock' ||
+      setupTab === 'duel' ||
+      setupTab === 'stories' ||
+      setupTab === 'spot' ||
+      setupTab === 'units' ||
+      setupTab === 'wheel' ||
       setupTab === 'memory' ||
       setupTab === 'math' ||
       setupTab === 'dictionary' ||
       setupTab === 'order' ||
       setupTab === 'timer' ||
       setupTab === 'mistakes';
+
+    const masteredCountForStars = Object.values(progressMap).filter(
+      (p) => p.mastery === 'mastered',
+    ).length;
 
     const mistakesCountForGrade = questions.filter((q) => {
       const p = progressMap[q.id];
@@ -1085,7 +1146,7 @@ export function ExamCenterView({
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                الألعاب والتدريبات التفاعلية (١١)
+                الألعاب والتدريبات التفاعلية (٢٠)
               </button>
             </div>
 
@@ -1301,6 +1362,105 @@ export function ExamCenterView({
                   }`}
                 >
                   كراسة الأخطاء ({toArabicDigits(mistakesCountForGrade)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('scramble')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'scramble'
+                      ? 'bg-purple-100 text-purple-800 border border-purple-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  الحروف المبعثرة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('board')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'board'
+                      ? 'bg-accent-soft text-accent border border-accent/30'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  سبورة الخط
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('treasure')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'treasure'
+                      ? 'bg-gold-soft text-gold border border-gold/40'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  صندوق الكنز
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('clock')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'clock'
+                      ? 'bg-sky-100 text-sky-800 border border-sky-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  الساعة الذكية
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('duel')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'duel'
+                      ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  تحدّي العائلة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('stories')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'stories'
+                      ? 'bg-teal-100 text-teal-800 border border-teal-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  قصص وفهم
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('spot')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'spot'
+                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  المصحّح الصغير
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('units')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'units'
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  محوّل الوحدات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupTab('wheel')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    setupTab === 'wheel'
+                      ? 'bg-gold-soft text-gold border border-gold/40'
+                      : 'bg-canvas text-ink-muted hover:text-ink border border-border-hairline'
+                  }`}
+                >
+                  عجلة الحظ
                 </button>
               </>
             )}
@@ -1637,11 +1797,34 @@ export function ExamCenterView({
             onRecordAnswer={onRecordAnswer}
           />
         ) : setupTab === 'dictation' ? (
-          <VoiceDictationPanel gradeId={gradeId} />
+          <VoiceDictationPanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'scramble' ? (
+          <WordScramblePanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'board' ? (
+          <HandwritingBoardPanel />
+        ) : setupTab === 'treasure' ? (
+          <TreasureBoxPanel masteredCount={masteredCountForStars} studentId={activeStudent?.id} />
+        ) : setupTab === 'clock' ? (
+          <ClockTrainerPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'duel' ? (
+          <FamilyDuelPanel
+            questions={questions}
+            gradeId={gradeId}
+            defaultPlayerOneName={activeStudent?.name}
+            studentId={activeStudent?.id}
+          />
+        ) : setupTab === 'stories' ? (
+          <MiniStoriesPanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'spot' ? (
+          <SpotMistakePanel studentId={activeStudent?.id} />
+        ) : setupTab === 'units' ? (
+          <UnitConverterPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'wheel' ? (
+          <SpinWheelPanel studentId={activeStudent?.id} />
         ) : setupTab === 'memory' ? (
           <MemoryMatchPanel />
         ) : setupTab === 'math' ? (
-          <MentalMathPanel />
+          <MentalMathPanel studentId={activeStudent?.id} />
         ) : setupTab === 'dictionary' ? (
           <TalkingDictionaryPanel gradeId={gradeId} />
         ) : setupTab === 'order' ? (
@@ -1901,6 +2084,11 @@ export function ExamCenterView({
 
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        <CelebrationOverlay
+          triggerKey={celebration.key}
+          mode={celebration.mode}
+          message={celebration.message}
+        />
         {/* Compact Sticky Exam Toolbar (hidden on print) */}
         <div className="no-print sticky top-16 z-30 bg-surface/95 backdrop-blur-sm border border-border-hairline rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -2232,6 +2420,23 @@ export function ExamCenterView({
 
   return (
     <div id="exam-paper-sheet" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
+      <ExamCertificateModal
+        open={certOpen}
+        onClose={() => setCertOpen(false)}
+        defaultStudentName={studentDisplay}
+        gradeName={activeGrade?.name || ''}
+        examTitle={activeMeta.title}
+        earnedMarks={earnedMarks}
+        totalMarks={activeMeta.totalMarks}
+        percent={percent}
+        ratingLabel={rating.label}
+        stars={percent >= 85 ? 3 : percent >= 65 ? 2 : percent >= 50 ? 1 : 0}
+      />
       {/* Formal Certificate Header */}
       <section className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-10 text-center space-y-5">
         <div className="w-14 h-14 rounded-full bg-accent-soft text-accent flex items-center justify-center mx-auto">
@@ -2244,6 +2449,20 @@ export function ExamCenterView({
           <p className="text-sm font-semibold text-ink">
             اسم الطالب: {studentDisplay} · {activeGrade?.name}
           </p>
+          <div className="flex items-center justify-center gap-1.5 pt-1" aria-label="نجوم التقدير">
+            {[1, 2, 3].map((n) => {
+              const earnedStars = percent >= 85 ? 3 : percent >= 65 ? 2 : percent >= 50 ? 1 : 0;
+              return (
+                <Star
+                  key={n}
+                  className={`w-7 h-7 transition-transform ${
+                    n <= earnedStars ? 'text-gold fill-gold scale-105' : 'text-border-hairline'
+                  }`}
+                  aria-hidden="true"
+                />
+              );
+            })}
+          </div>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-ink tabular-nums pt-1">
             {toArabicDigits(earnedMarks)} / {toArabicDigits(activeMeta.totalMarks)} درجة ({toArabicDigits(percent)}٪)
           </h1>
@@ -2285,6 +2504,25 @@ export function ExamCenterView({
         </div>
 
         <div className="no-print flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              playCelebrationSound(true);
+              triggerCelebration('big', pickPraisePhrase('big'), true);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-soft text-gold border border-gold/40 text-sm font-bold hover:bg-gold hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            تصفيق واحتفال مرة أخرى
+          </button>
+          <button
+            type="button"
+            onClick={() => setCertOpen(true)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#15489E] text-white text-sm font-bold hover:bg-[#103980] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+            شهادة التقدير الجاهزة
+          </button>
           {retryItems.length > 0 && (
             <button
               type="button"

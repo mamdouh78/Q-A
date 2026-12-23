@@ -1,5 +1,5 @@
-import { ArrowLeft, CheckCircle2, Play, RotateCcw, Trophy, XCircle } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeft, CheckCircle2, Play, RotateCcw, Sparkles, Trophy, Volume2, VolumeX, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
 import {
   getFreshnessStats,
@@ -9,7 +9,17 @@ import {
   shuffleArray,
   shuffleQuestionOptions,
 } from '../lib/questionRotation';
+import {
+  isSoundMuted,
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
+import { readQuestionAloud, stopAllSpeech } from '../lib/speech';
 import type { StudyQuestion } from '../types';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 
 interface QuizModeProps {
   questions: StudyQuestion[];
@@ -36,6 +46,41 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
   const [isCurrentCorrect, setIsCurrentCorrect] = useState<boolean>(false);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
   const [freshnessRev, setFreshnessRev] = useState(0);
+  const isYoungGrade = ['grade-1p', 'grade-2p', 'grade-3p'].includes(questions[0]?.gradeId || '');
+  const [autoRead, setAutoRead] = useState<boolean>(isYoungGrade);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'big', message: '' });
+
+  useEffect(() => {
+    setAutoRead(['grade-1p', 'grade-2p', 'grade-3p'].includes(questions[0]?.gradeId || ''));
+  }, [questions]);
+
+  useEffect(() => {
+    if (phase !== 'active' || !autoRead || isSoundMuted()) return;
+    const item = quizItems[currentIdx];
+    if (!item) return;
+    const t = window.setTimeout(() => {
+      readQuestionAloud(item, 0.88);
+    }, 240);
+    return () => {
+      window.clearTimeout(t);
+      stopAllSpeech();
+    };
+  }, [phase, autoRead, currentIdx, quizItems]);
+
+  useEffect(() => () => stopAllSpeech(), []);
+
+  const triggerCelebration = useCallback(
+    (mode: CelebrationMode, customMessage?: string, speak = false) => {
+      const msg = customMessage || pickPraisePhrase(mode);
+      setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+      if (speak) speakEncouragement(msg);
+    },
+    [],
+  );
 
   const rotationKey = useMemo(
     () => getRotationScopeKey(null, `quiz-${questions[0]?.gradeId || 'all'}-${questions[0]?.subjectId || 'all'}`),
@@ -102,6 +147,12 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
     }
 
     setIsCurrentCorrect(correct);
+    if (correct) {
+      playCorrectSound();
+      triggerCelebration('mini');
+    } else {
+      playWrongSound();
+    }
     setRecords((prev) => [...prev, { question: current, isCorrect: correct, userAnswerText: userText }]);
     onRecordAnswer(current, correct);
   };
@@ -111,6 +162,12 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
     const current = quizItems[currentIdx];
     setSubmitted(true);
     setIsCurrentCorrect(correct);
+    if (correct) {
+      playCorrectSound();
+      triggerCelebration('mini');
+    } else {
+      playWrongSound();
+    }
     setRecords((prev) => [
       ...prev,
       {
@@ -126,7 +183,18 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
     if (currentIdx + 1 >= quizItems.length) {
       const total = quizItems.length;
       const correctCount = records.filter((r) => r.isCorrect).length;
+      const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
       setPhase('result');
+      if (pct >= 60) {
+        playCelebrationSound(true);
+        const msg =
+          pct >= 85
+            ? 'ممتاز يا بطل! أداء رائع يستحق التصفيق!'
+            : pickPraisePhrase('big');
+        triggerCelebration('big', msg, true);
+      } else {
+        playCorrectSound();
+      }
       onFinishQuiz(total, correctCount);
     } else {
       setCurrentIdx((prev) => prev + 1);
@@ -183,14 +251,26 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
         </div>
 
         <div>
-          <button
-            type="button"
-            onClick={handleStartNew}
-            className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-accent text-white text-sm sm:text-base font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-            بدء الاختبار الآن
-          </button>
+          <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-ink mb-4 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoRead}
+              onChange={(e) => setAutoRead(e.target.checked)}
+              className="w-4 h-4 accent-[#0F6A5B] cursor-pointer"
+            />
+            <Volume2 className="w-4 h-4 text-accent" aria-hidden="true" />
+            الوضع الصوتي للأطفال (اقرأ السؤال والاختيارات تلقائياً)
+          </label>
+          <div>
+            <button
+              type="button"
+              onClick={handleStartNew}
+              className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-accent text-white text-sm sm:text-base font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
+              بدء الاختبار الآن
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -204,6 +284,11 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
 
     return (
       <div className="max-w-3xl mx-auto space-y-6">
+        <CelebrationOverlay
+          triggerKey={celebration.key}
+          mode={celebration.mode}
+          message={celebration.message}
+        />
         <div className="bg-surface border border-border-hairline rounded-2xl p-8 text-center space-y-5">
           <div className="w-14 h-14 rounded-full bg-accent-soft text-accent flex items-center justify-center mx-auto">
             <Trophy className="w-7 h-7" aria-hidden="true" />
@@ -225,6 +310,17 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                playCelebrationSound(true);
+                triggerCelebration('big', pickPraisePhrase('big'), true);
+              }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-soft text-gold border border-gold/40 text-sm font-bold hover:bg-gold hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+              تصفيق واحتفال
+            </button>
             {wrongRecords.length > 0 && (
               <button
                 type="button"
@@ -276,6 +372,11 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       <div className="flex items-center justify-between text-sm text-ink-muted">
         <span className="font-semibold text-ink tabular-nums">
           السؤال {toArabicDigits(currentIdx + 1)} من {toArabicDigits(quizItems.length)}
@@ -292,12 +393,41 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
       </div>
 
       <article className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-          <span className="font-semibold text-ink">{subject?.shortName || current.subjectId}</span>
-          <span aria-hidden="true">·</span>
-          <span>{TERM_LABELS[current.term]}</span>
-          <span aria-hidden="true">·</span>
-          <span>{TYPE_LABELS[current.type]}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            <span className="font-semibold text-ink">{subject?.shortName || current.subjectId}</span>
+            <span aria-hidden="true">·</span>
+            <span>{TERM_LABELS[current.term]}</span>
+            <span aria-hidden="true">·</span>
+            <span>{TYPE_LABELS[current.type]}</span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => readQuestionAloud(current, 0.88)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-soft text-accent text-xs font-bold hover:bg-accent hover:text-white transition-colors cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              اقرأ لي
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !autoRead;
+                setAutoRead(next);
+                if (!next) stopAllSpeech();
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                autoRead
+                  ? 'border-accent/40 bg-accent-soft/60 text-accent'
+                  : 'border-border-hairline bg-canvas text-ink-muted hover:text-ink'
+              }`}
+            >
+              {autoRead ? <Volume2 className="w-3.5 h-3.5" aria-hidden="true" /> : <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />}
+              {autoRead ? 'تلقائي' : 'يدوي'}
+            </button>
+          </div>
         </div>
 
         <h3 className="font-display text-xl sm:text-2xl font-bold text-ink leading-relaxed">

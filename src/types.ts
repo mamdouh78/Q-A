@@ -75,6 +75,7 @@ export interface ExamPaperDefinition {
 }
 
 export type StudentReligion = 'islam' | 'christian';
+export type EducationTrack = 'general' | 'azhar';
 
 export interface StudentProfile {
   id: string;
@@ -82,6 +83,7 @@ export interface StudentProfile {
   name: string;
   gradeId: string;
   religion?: StudentReligion;
+  educationTrack?: EducationTrack;
   note?: string;
   createdAt: number;
   updatedAt: number;

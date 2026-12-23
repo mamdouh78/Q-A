@@ -90,6 +90,24 @@ html[data-reading-theme='dark'] {
   --color-danger-soft: #3A1919;
 }
 
+html[data-reading-theme='kids'] {
+  --color-canvas: #F0F8FF;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #E3F1FF;
+  --color-border-hairline: #C7E0FA;
+  --color-ink: #132A4A;
+  --color-ink-muted: #456085;
+  --color-accent: #0284C7;
+  --color-accent-hover: #0369A1;
+  --color-accent-soft: #E0F2FE;
+  --color-gold: #D97706;
+  --color-gold-soft: #FEF3C7;
+  --color-success: #059669;
+  --color-success-soft: #D1FAE5;
+  --color-danger: #DC2626;
+  --color-danger-soft: #FEE2E2;
+}
+
 html[data-reading-theme='dark'] .bg-\[\#F0F5FC\],
 html[data-reading-theme='dark'] .bg-\[\#EEF2FC\],
 html[data-reading-theme='dark'] .bg-\[\#F3F8F6\],
@@ -138,7 +156,8 @@ body,
 
 @media print {
   html[data-reading-theme='dark'],
-  html[data-reading-theme='warm'] {
+  html[data-reading-theme='warm'],
+  html[data-reading-theme='kids'] {
     --color-canvas: #FFFFFF;
     --color-surface: #FFFFFF;
     --color-ink: #000000;
@@ -208,14 +227,34 @@ body,
   body.printing-exam .print-hide-when-exam {
     display: none !important;
   }
-  body:not(.printing-exam) #app-shell {
+  body:not(.printing-exam):not(.printing-certificate) #app-shell {
     display: none !important;
   }
-  body:not(.printing-exam) #printable-question-sheet {
+  body:not(.printing-exam):not(.printing-certificate) #printable-question-sheet {
     display: block !important;
   }
-  body.printing-exam #printable-question-sheet {
+  body.printing-exam #printable-question-sheet,
+  body.printing-certificate #printable-question-sheet {
     display: none !important;
+  }
+  body.printing-certificate header,
+  body.printing-certificate footer {
+    display: none !important;
+  }
+  body.printing-certificate * {
+    visibility: hidden !important;
+  }
+  body.printing-certificate #exam-certificate-sheet,
+  body.printing-certificate #exam-certificate-sheet * {
+    visibility: visible !important;
+  }
+  body.printing-certificate #exam-certificate-sheet {
+    position: fixed !important;
+    inset: 16px !important;
+    margin: 0 auto !important;
+    max-width: 720px !important;
+    background: #fffdf7 !important;
+    box-shadow: none !important;
   }
   body.printing-exam #exam-paper-sheet {
     border: 2px solid #000 !important;
@@ -230,4 +269,127 @@ body,
     background: transparent !important;
     color: #000 !important;
   }
+  .celebration-balloon,
+  .celebration-confetti,
+  .celebration-banner {
+    display: none !important;
+  }
 }
+
+/* ================= Celebration Balloons, Confetti & Cheer Banner ================= */
+@keyframes alidrisi-balloon-rise-right {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(26px, -55vh, 0) rotate(5deg);
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-18px, -118vh, 0) rotate(-6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes alidrisi-balloon-rise-left {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(4deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(-26px, -55vh, 0) rotate(-5deg);
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(18px, -118vh, 0) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes alidrisi-confetti-fall {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(42px, 108vh, 0) rotate(620deg);
+    opacity: 0;
+  }
+}
+
+@keyframes alidrisi-banner-pop {
+  0% {
+    transform: scale(0.75) translate3d(0, -14px, 0);
+    opacity: 0;
+  }
+  16% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  26% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.92) translate3d(0, -12px, 0);
+    opacity: 0;
+  }
+}
+
+.celebration-balloon {
+  will-change: transform, opacity;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+
+.celebration-balloon.sway-right {
+  animation-name: alidrisi-balloon-rise-right;
+}
+
+.celebration-balloon.sway-left {
+  animation-name: alidrisi-balloon-rise-left;
+}
+
+.celebration-confetti {
+  will-change: transform, opacity;
+  animation-name: alidrisi-confetti-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.celebration-banner {
+  will-change: transform, opacity;
+  animation: alidrisi-banner-pop 2.4s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration-balloon,
+  .celebration-confetti {
+    display: none !important;
+  }
+  .celebration-banner {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}
+

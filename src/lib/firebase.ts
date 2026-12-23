@@ -308,6 +308,10 @@ export async function loadUserStudyData(uid: string): Promise<{
             data.religion === 'islam' || data.religion === 'christian'
               ? (data.religion as StudentReligion)
               : undefined,
+          educationTrack:
+            data.educationTrack === 'azhar' || data.educationTrack === 'general'
+              ? data.educationTrack
+              : undefined,
           note: typeof data.note === 'string' && data.note ? data.note : undefined,
           createdAt: toMillis(data.createdAt),
           updatedAt: toMillis(data.updatedAt),
@@ -399,7 +403,13 @@ export async function loadUserStudyData(uid: string): Promise<{
 
 export async function saveStudentProfile(
   uid: string,
-  input: { name: string; gradeId: string; religion?: StudentReligion; note?: string },
+  input: {
+    name: string;
+    gradeId: string;
+    religion?: StudentReligion;
+    educationTrack?: 'general' | 'azhar';
+    note?: string;
+  },
   existingId?: string,
 ): Promise<StudentProfile> {
   const studentId = existingId ? sanitizeId(existingId, VALIDATION.maxShortIdLen) : generateDocId('st');
@@ -408,6 +418,10 @@ export async function saveStudentProfile(
   const gradeId = sanitizeId(input.gradeId, VALIDATION.maxShortIdLen);
   const religion: StudentReligion | undefined =
     input.religion === 'islam' || input.religion === 'christian' ? input.religion : undefined;
+  const educationTrack: 'general' | 'azhar' | undefined =
+    input.educationTrack === 'azhar' || input.educationTrack === 'general'
+      ? input.educationTrack
+      : undefined;
   const note = clampStr(input.note, VALIDATION.studentNoteMax);
 
   const payload: Record<string, unknown> = {
@@ -416,6 +430,7 @@ export async function saveStudentProfile(
     updatedAt: serverTimestamp(),
   };
   if (religion) payload.religion = religion;
+  if (educationTrack) payload.educationTrack = educationTrack;
   if (note) payload.note = note;
 
   try {
@@ -436,6 +451,7 @@ export async function saveStudentProfile(
       name,
       gradeId,
       religion,
+      educationTrack,
       note: note || undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),

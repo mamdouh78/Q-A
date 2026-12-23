@@ -25,6 +25,7 @@ import {
 } from '../lib/answerGrading';
 import { recordLabCompletion } from '../lib/achievements';
 import { playCelebrationSound, playCorrectSound } from '../lib/soundEffects';
+import { speakSmart, stopAllSpeech } from '../lib/speech';
 
 type LabSection = 'matching' | 'passages' | 'maps';
 
@@ -48,27 +49,11 @@ function stableShuffle<T>(arr: T[], seed: number): T[] {
 }
 
 export function speakText(text: string, lang: 'ar' | 'en' = 'ar'): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang === 'en' ? 'en-US' : 'ar-EG';
-    utter.rate = 0.92;
-    window.speechSynthesis.speak(utter);
-    return true;
-  } catch {
-    return false;
-  }
+  return speakSmart(text, { lang, rate: 0.92 });
 }
 
 export function stopSpeaking() {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // ignore
-    }
-  }
+  stopAllSpeech();
 }
 
 function MatchingBoard({ activity }: { activity: MatchingActivity }) {

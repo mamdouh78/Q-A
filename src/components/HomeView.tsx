@@ -4,14 +4,23 @@ import {
   BookOpen,
   ClipboardCheck,
   Download,
+  Flame,
   Gamepad2,
   Info,
+  Star,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ACADEMIC_YEAR, STAGE_GROUPS, toArabicDigits } from '../data/grades';
 import { usePWAInstall } from '../hooks/usePWA';
+import { STAR_BANK_EVENT, getTotalAvailableStars } from '../lib/starBank';
 import type { GradeDefinition, StudentProfile, StudyQuestion } from '../types';
+import {
+  DailyChallengeModal,
+  isDailyChallengeDoneToday,
+  loadDailyChallengeState,
+} from './DailyChallengeModal';
+import { DailyRiddleStrip } from './DailyRiddleStrip';
 
 interface HomeViewProps {
   grades: GradeDefinition[];
@@ -26,6 +35,7 @@ interface HomeViewProps {
   onOpenOfflineCenter: () => void;
   onOpenAddQuestion: () => void;
   onOpenAbout: () => void;
+  onRecordAnswer?: (q: StudyQuestion, isCorrect: boolean) => void;
 }
 
 type HomeTab = 'hub' | 'grades' | 'download';
@@ -68,13 +78,28 @@ export function HomeView({
   onOpenOfflineCenter,
   onOpenAddQuestion,
   onOpenAbout,
+  onRecordAnswer,
 }: HomeViewProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
   const [activeTab, setActiveTab] = useState<HomeTab>('hub');
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [dailyRev, setDailyRev] = useState(0);
+  const [starRev, setStarRev] = useState(0);
+
+  useEffect(() => {
+    const onStars = () => setStarRev((n) => n + 1);
+    window.addEventListener(STAR_BANK_EVENT, onStars);
+    return () => window.removeEventListener(STAR_BANK_EVENT, onStars);
+  }, []);
 
   const questionCountByGrade = (gradeId: string) =>
     questions.filter((q) => q.gradeId === gradeId).length;
   const activeGrade = grades.find((g) => g.id === selectedGradeId) || grades[3] || grades[0];
+  const dailyState = loadDailyChallengeState(activeGrade.id, activeStudent?.id);
+  const dailyDone = isDailyChallengeDoneToday(activeGrade.id, activeStudent?.id);
+  void dailyRev;
+  void starRev;
+  const availableStars = getTotalAvailableStars(masteredCount, activeStudent?.id);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
@@ -151,16 +176,67 @@ export function HomeView({
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">ألعاب وتحديات</span>
           <span className="font-display text-lg font-extrabold text-accent tabular-nums">
-            {toArabicDigits(11)}
+            {toArabicDigits(20)}
           </span>
         </div>
-        <div className="px-4 py-3 flex items-center justify-between gap-2">
-          <span className="text-xs text-ink-muted">أسئلة مُتقَنة</span>
-          <span className="font-display text-lg font-extrabold text-success tabular-nums">
-            {toArabicDigits(masteredCount)}
+        <button
+          type="button"
+          onClick={onOpenExams}
+          className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-gold-soft/40 transition-colors cursor-pointer text-right"
+        >
+          <span className="text-xs text-ink-muted inline-flex items-center gap-1">
+            <Star className="w-3.5 h-3.5 text-gold fill-gold" aria-hidden="true" />
+            رصيد النجوم
           </span>
-        </div>
+          <span className="font-display text-lg font-extrabold text-gold tabular-nums">
+            {toArabicDigits(availableStars)}
+          </span>
+        </button>
       </section>
+
+      {/* Compact Daily 5-Question Challenge Strip */}
+      <section className="bg-gradient-to-l from-gold-soft/80 via-surface to-surface border border-gold/35 rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-gold text-white flex items-center justify-center shrink-0">
+            <Flame className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+              {dailyDone ? 'أنجزت تحدي اليوم! أحسنت يا بطل' : `تحدي اليوم السريع — ${activeGrade.shortName}`}
+            </h2>
+            <p className="text-xs text-ink-muted tabular-nums">
+              ٥ أسئلة متجددة يومياً بالبلالين والتصفيق
+              {dailyState.streak > 0
+                ? ` · سلسلتك: ${toArabicDigits(dailyState.streak)} ${dailyState.streak === 1 ? 'يوم' : 'أيام'}`
+                : ' · ابدأ سلسلتك اليوم!'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setDailyOpen(true)}
+          className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            dailyDone
+              ? 'bg-surface border border-gold/40 text-gold hover:bg-gold-soft'
+              : 'bg-gold text-white hover:opacity-90'
+          }`}
+        >
+          <Flame className="w-4 h-4 shrink-0" aria-hidden="true" />
+          {dailyDone ? 'جولة إضافية' : 'ابدأ تحدي اليوم'}
+        </button>
+      </section>
+
+      <DailyChallengeModal
+        open={dailyOpen}
+        onClose={() => setDailyOpen(false)}
+        grade={activeGrade}
+        questions={questions}
+        activeStudent={activeStudent}
+        onRecordAnswer={onRecordAnswer}
+        onCompleted={() => setDailyRev((n) => n + 1)}
+      />
+
+      <DailyRiddleStrip studentId={activeStudent?.id} />
 
       {/* Tab Switcher — Eliminates Long Vertical Scrolling */}
       <section className="space-y-4">

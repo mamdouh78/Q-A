@@ -18,8 +18,15 @@ import {
   shuffleArray,
   shuffleQuestionOptions,
 } from '../lib/questionRotation';
-import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
+import {
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
 import type { GradeDefinition, StudyQuestion } from '../types';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 import { speakText } from './InteractiveExamLab';
 
 interface KnowledgeLadderPanelProps {
@@ -53,6 +60,17 @@ export function KnowledgeLadderPanel({
   const [usedHint, setUsedHint] = useState<boolean>(false);
   const [hintShown, setHintShown] = useState<boolean>(false);
   const [pickedIdx, setPickedIdx] = useState<number | null>(null);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'big', message: '' });
+
+  const triggerCelebration = (mode: CelebrationMode, customMessage?: string, speak = false) => {
+    const msg = customMessage || pickPraisePhrase(mode);
+    setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+    if (speak) speakEncouragement(msg);
+  };
 
   const activeGrade = grades.find((g) => g.id === gradeId) || grades[0];
 
@@ -142,11 +160,13 @@ export function KnowledgeLadderPanel({
 
     if (isOk) {
       if (stepIdx + 1 >= ladderQs.length) {
-        playCelebrationSound();
+        playCelebrationSound(true);
+        triggerCelebration('big', 'مبروك! وصلت إلى قمة سلّم المعرفة!', true);
         recordLabCompletion('ladder');
         window.setTimeout(() => setPhase('won'), 850);
       } else {
         playCorrectSound();
+        triggerCelebration('mini');
         window.setTimeout(() => {
           setStepIdx((i) => i + 1);
           setRemovedOptions([]);
@@ -213,6 +233,11 @@ export function KnowledgeLadderPanel({
     const won = phase === 'won';
     return (
       <section className="bg-surface border border-border-hairline rounded-2xl p-6 sm:p-10 text-center space-y-5">
+        <CelebrationOverlay
+          triggerKey={celebration.key}
+          mode={celebration.mode}
+          message={celebration.message}
+        />
         <div
           className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${
             won ? 'bg-gold-soft text-gold' : 'bg-danger-soft text-danger'
@@ -258,6 +283,11 @@ export function KnowledgeLadderPanel({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       {/* Main Question Stage */}
       <section className="lg:col-span-8 bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">

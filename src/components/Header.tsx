@@ -10,15 +10,20 @@ import {
   MonitorSmartphone,
   Moon,
   Smartphone,
+  Sparkles,
   Sun,
   User as UserIcon,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
+import { SOUND_MUTE_EVENT, isSoundMuted, setSoundMuted } from '../lib/soundEffects';
 import type {
   DeviceFitMode,
   DisplayPrefs,
+  EducationTrackPref,
   FontScale,
   ReadingTheme,
   ReligionTrack,
@@ -64,8 +69,24 @@ export function Header({
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const menuRef = useRef<HTMLDivElement>(null);
   const displayRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onMuteChange = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      setSoundMutedState(typeof detail === 'boolean' ? detail : isSoundMuted());
+    };
+    window.addEventListener(SOUND_MUTE_EVENT, onMuteChange);
+    return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
+  }, []);
+
+  const toggleGlobalSound = () => {
+    const next = !soundMuted;
+    setSoundMutedState(next);
+    setSoundMuted(next);
+  };
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -94,6 +115,12 @@ export function Header({
     onChangeDisplayPrefs({ ...displayPrefs, fontScale });
   const setReligionTrack = (religionTrack: ReligionTrack) =>
     onChangeDisplayPrefs({ ...displayPrefs, religionTrack });
+  const setEducationTrack = (educationTrack: EducationTrackPref) =>
+    onChangeDisplayPrefs({
+      ...displayPrefs,
+      educationTrack,
+      ...(educationTrack === 'azhar' ? { religionTrack: 'islam' as const } : {}),
+    });
 
   return (
     <>
@@ -154,8 +181,26 @@ export function Header({
             </nav>
           )}
 
-          {/* Zone 3: Display Fit Popover + Account */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Sound Toggle + Display Fit Popover + Account */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleGlobalSound}
+              aria-label={soundMuted ? 'تشغيل المؤثرات والتصفيق' : 'كتم المؤثرات والتصفيق'}
+              title={soundMuted ? 'تشغيل صوت التصفيق والتشجيع' : 'كتم صوت التصفيق والتشجيع'}
+              className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                soundMuted
+                  ? 'bg-danger-soft/70 border-danger/30 text-danger'
+                  : 'bg-canvas border-border-hairline text-accent hover:border-accent/40'
+              }`}
+            >
+              {soundMuted ? (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
             {/* Compact Display Fit / Font / Eye-Care Menu */}
             <div className="relative" ref={displayRef}>
               <button
@@ -208,12 +253,13 @@ export function Header({
                   </div>
 
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-bold text-ink-muted">إضاءة القراءة والمذاكرة</p>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <p className="text-[11px] font-bold text-ink-muted">إضاءة القراءة والمظهر</p>
+                    <div className="grid grid-cols-4 gap-1.5">
                       {[
                         { id: 'light' as const, label: 'فاتح', icon: Sun },
                         { id: 'warm' as const, label: 'دافئ', icon: BookOpen },
                         { id: 'dark' as const, label: 'ليلي', icon: Moon },
+                        { id: 'kids' as const, label: 'للأطفال', icon: Sparkles },
                       ].map((opt) => {
                         const Icon = opt.icon;
                         const active = displayPrefs.theme === opt.id;
@@ -224,7 +270,9 @@ export function Header({
                             onClick={() => setTheme(opt.id)}
                             className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#15489E] text-white border-[#15489E]'
+                                ? opt.id === 'kids'
+                                  ? 'bg-[#0284C7] text-white border-[#0284C7]'
+                                  : 'bg-[#15489E] text-white border-[#15489E]'
                                 : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
                             }`}
                           >
@@ -293,6 +341,34 @@ export function Header({
                       })}
                     </div>
                   </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-border-hairline">
+                    <p className="text-[11px] font-bold text-ink-muted">نظام التعليم (عام / أزهري)</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: 'general' as const, label: 'تعليم عام' },
+                        { id: 'azhar' as const, label: 'تعليم أزهري' },
+                      ].map((opt) => {
+                        const active = displayPrefs.educationTrack === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setEducationTrack(opt.id)}
+                            className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? opt.id === 'azhar'
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-[#15489E] text-white border-[#15489E]'
+                                : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -326,7 +402,9 @@ export function Header({
                           dir={user && !activeStudent ? 'ltr' : 'rtl'}
                         >
                           {activeStudent
-                            ? 'ملف الطالب النشط'
+                            ? activeStudent.educationTrack === 'azhar'
+                              ? 'طالب أزهري · نشط'
+                              : 'طالب تعليم عام · نشط'
                             : user?.email || 'حساب محلي على الجهاز'}
                         </p>
                       </div>

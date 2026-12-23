@@ -1,7 +1,14 @@
 import { ArrowLeft, CheckCircle2, ListOrdered, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toArabicDigits } from '../data/grades';
-import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
+import {
+  pickPraisePhrase,
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+  speakEncouragement,
+} from '../lib/soundEffects';
+import { CelebrationOverlay, type CelebrationMode } from './CelebrationOverlay';
 import { speakText } from './InteractiveExamLab';
 
 type OrderDeckId = 'english' | 'arabic' | 'steps';
@@ -120,6 +127,17 @@ export function SentenceOrderPanel() {
   const [checked, setChecked] = useState<'none' | 'correct' | 'wrong'>('none');
   const [showHint, setShowHint] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
+  const [celebration, setCelebration] = useState<{
+    key: number;
+    mode: CelebrationMode;
+    message: string;
+  }>({ key: 0, mode: 'mini', message: '' });
+
+  const triggerCelebration = (mode: CelebrationMode, customMsg?: string, speak = false) => {
+    const msg = customMsg || pickPraisePhrase(mode);
+    setCelebration((prev) => ({ key: prev.key + 1, mode, message: msg }));
+    if (speak) speakEncouragement(msg);
+  };
 
   const bankOrder = useMemo(
     () => shuffleIndices(current.tokens.length),
@@ -147,8 +165,13 @@ export function SentenceOrderPanel() {
     if (isCorrect) {
       setChecked('correct');
       setScore((s) => s + 1);
-      playCorrectSound();
-      if (itemIdx === deckItems.length - 1) playCelebrationSound();
+      if (itemIdx === deckItems.length - 1) {
+        playCelebrationSound(true);
+        triggerCelebration('big', 'أحسنت! أنهيت كل الجمل بترتيب ممتاز!', true);
+      } else {
+        playCorrectSound();
+        triggerCelebration('mini', 'ترتيب صحيح ١٠٠٪! برافو!');
+      }
     } else {
       setChecked('wrong');
       playWrongSound();
@@ -162,6 +185,11 @@ export function SentenceOrderPanel() {
 
   return (
     <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
+      <CelebrationOverlay
+        triggerKey={celebration.key}
+        mode={celebration.mode}
+        message={celebration.message}
+      />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border-hairline">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gold-soft text-gold flex items-center justify-center shrink-0">

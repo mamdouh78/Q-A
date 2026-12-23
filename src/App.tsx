@@ -14,6 +14,7 @@ import { StudentSwitcherModal } from './components/StudentModal';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { UpdatePromptBanner } from './components/UpdatePromptBanner';
 import { useAppUpdate } from './hooks/useAppUpdate';
+import { AZHAR_BANK_2027 } from './data/azharBank2027';
 import { CHRISTIAN_RELIGION_BANK_2027 } from './data/christianReligionBank2027';
 import { BOOK_STYLE_QUESTIONS } from './data/bookStyleExams';
 import { COMPREHENSIVE_MIDYEAR_2027 } from './data/comprehensiveMidyear2027';
@@ -60,6 +61,7 @@ import {
 } from './lib/firebase';
 import {
   type ActiveView,
+  type EducationTrack,
   type ExamCategory,
   type GradeDefinition,
   type MasteryStatus,
@@ -207,12 +209,13 @@ function AlIdrisiApp() {
           : null;
       setActiveStudentId(guestActiveId);
       const guestStudent = guest.students.find((s) => s.id === guestActiveId);
-      if (guestStudent?.religion) {
-        setDisplayPrefs((prev) =>
-          prev.religionTrack === guestStudent.religion
-            ? prev
-            : { ...prev, religionTrack: guestStudent.religion! },
-        );
+      if (guestStudent) {
+        const nextEd: EducationTrack = guestStudent.educationTrack === 'azhar' ? 'azhar' : 'general';
+        setDisplayPrefs((prev) => {
+          const nextRel = guestStudent.religion || (nextEd === 'azhar' ? 'islam' : prev.religionTrack);
+          if (prev.religionTrack === nextRel && prev.educationTrack === nextEd) return prev;
+          return { ...prev, religionTrack: nextRel, educationTrack: nextEd };
+        });
       }
       setCustomGrades(guest.customGrades);
       setCustomQuestions(guest.customQuestions);
@@ -245,12 +248,15 @@ function AlIdrisiApp() {
                   : data.students[0]?.id || null;
               setActiveStudentId(validActive);
               const initialStudent = data.students.find((s) => s.id === validActive);
-              if (initialStudent?.religion) {
-                setDisplayPrefs((prev) =>
-                  prev.religionTrack === initialStudent.religion
-                    ? prev
-                    : { ...prev, religionTrack: initialStudent.religion! },
-                );
+              if (initialStudent) {
+                const nextEd: EducationTrack =
+                  initialStudent.educationTrack === 'azhar' ? 'azhar' : 'general';
+                setDisplayPrefs((prev) => {
+                  const nextRel =
+                    initialStudent.religion || (nextEd === 'azhar' ? 'islam' : prev.religionTrack);
+                  if (prev.religionTrack === nextRel && prev.educationTrack === nextEd) return prev;
+                  return { ...prev, religionTrack: nextRel, educationTrack: nextEd };
+                });
               }
               setCustomGrades(data.customGrades);
               setCustomQuestions(data.customQuestions);
@@ -348,6 +354,7 @@ function AlIdrisiApp() {
         ...EXTERNAL_BOOKS_PREP_1_3,
         ...EXTERNAL_BOOKS_TERM1_BOOST,
         ...BOOK_STYLE_QUESTIONS,
+        ...AZHAR_BANK_2027,
         ...CHRISTIAN_RELIGION_BANK_2027,
         ...RELIGION_AND_PRACTICAL_BANK_2027,
         ...EXAM_NIGHT_BANK_2027,
@@ -359,22 +366,43 @@ function AlIdrisiApp() {
     [customQuestions],
   );
 
+  const AZHAR_ONLY_SUBJECT_IDS = useMemo(
+    () => new Set(['quran', 'sira', 'fiqh', 'usul', 'azhar_arabic']),
+    [],
+  );
+
   const visibleGrades = useMemo(() => {
     const track = displayPrefs.religionTrack;
-    if (track === 'both') return allGrades;
-    const hideId = track === 'islam' ? 'christian_religion' : 'religion';
+    const isAzhar = displayPrefs.educationTrack === 'azhar';
     return allGrades.map((g) => ({
       ...g,
-      subjectIds: g.subjectIds.filter((sid) => sid !== hideId),
+      subjectIds: g.subjectIds.filter((sid) => {
+        if (isAzhar) {
+          // Al-Azhar students see all shared core subjects + Al-Azhar subjects, excluding general religion & christian_religion
+          return sid !== 'christian_religion' && sid !== 'religion';
+        }
+        // General students do not see Al-Azhar-only subjects
+        if (AZHAR_ONLY_SUBJECT_IDS.has(sid)) return false;
+        if (track === 'islam' && sid === 'christian_religion') return false;
+        if (track === 'christian' && sid === 'religion') return false;
+        return true;
+      }),
     }));
-  }, [allGrades, displayPrefs.religionTrack]);
+  }, [allGrades, displayPrefs.religionTrack, displayPrefs.educationTrack, AZHAR_ONLY_SUBJECT_IDS]);
 
   const visibleQuestions = useMemo(() => {
     const track = displayPrefs.religionTrack;
-    if (track === 'both') return allQuestions;
-    const hideId = track === 'islam' ? 'christian_religion' : 'religion';
-    return allQuestions.filter((q) => q.subjectId !== hideId);
-  }, [allQuestions, displayPrefs.religionTrack]);
+    const isAzhar = displayPrefs.educationTrack === 'azhar';
+    return allQuestions.filter((q) => {
+      if (isAzhar) {
+        return q.subjectId !== 'christian_religion' && q.subjectId !== 'religion';
+      }
+      if (AZHAR_ONLY_SUBJECT_IDS.has(q.subjectId)) return false;
+      if (track === 'islam' && q.subjectId === 'christian_religion') return false;
+      if (track === 'christian' && q.subjectId === 'religion') return false;
+      return true;
+    });
+  }, [allQuestions, displayPrefs.religionTrack, displayPrefs.educationTrack, AZHAR_ONLY_SUBJECT_IDS]);
   const masteredCount = useMemo(
     () => Object.values(progressMap).filter((p) => p.mastery === 'mastered').length,
     [progressMap],
@@ -422,14 +450,19 @@ function AlIdrisiApp() {
     const chosen = students.find((s) => s.id === studentId);
     if (chosen) {
       setSelectedGradeId(chosen.gradeId);
-      if (chosen.religion) {
-        setDisplayPrefs((prev) =>
-          prev.religionTrack === chosen.religion
-            ? prev
-            : { ...prev, religionTrack: chosen.religion! },
-        );
-      }
-      showToast(`تم الدخول باسم الطالب: ${chosen.name}`);
+      const nextEd: EducationTrack = chosen.educationTrack === 'azhar' ? 'azhar' : 'general';
+      setDisplayPrefs((prev) => ({
+        ...prev,
+        educationTrack: nextEd,
+        ...(chosen.religion
+          ? { religionTrack: chosen.religion }
+          : nextEd === 'azhar'
+            ? { religionTrack: 'islam' as const }
+            : {}),
+      }));
+      showToast(
+        `تم الدخول باسم الطالب: ${chosen.name}${nextEd === 'azhar' ? ' (تعليم أزهري)' : ''}`,
+      );
     } else {
       showToast('تم التبديل إلى وضع ولي الأمر العام.');
     }
@@ -444,18 +477,29 @@ function AlIdrisiApp() {
   };
 
   const handleSaveStudent = async (
-    input: { name: string; gradeId: string; religion: StudentReligion; note?: string },
+    input: {
+      name: string;
+      gradeId: string;
+      religion: StudentReligion;
+      educationTrack: EducationTrack;
+      note?: string;
+    },
     existingId?: string,
   ): Promise<StudentProfile> => {
     setSaving(true);
     try {
-      const syncReligionIfActive = (saved: StudentProfile) => {
-        if (saved.religion && (!existingId || existingId === activeStudentId)) {
-          setDisplayPrefs((prev) =>
-            prev.religionTrack === saved.religion
-              ? prev
-              : { ...prev, religionTrack: saved.religion! },
-          );
+      const syncPrefsIfActive = (saved: StudentProfile) => {
+        if (!existingId || existingId === activeStudentId) {
+          const nextEd: EducationTrack = saved.educationTrack === 'azhar' ? 'azhar' : 'general';
+          setDisplayPrefs((prev) => ({
+            ...prev,
+            educationTrack: nextEd,
+            ...(saved.religion
+              ? { religionTrack: saved.religion }
+              : nextEd === 'azhar'
+                ? { religionTrack: 'islam' as const }
+                : {}),
+          }));
         }
         if (!existingId) {
           setSelectedGradeId(saved.gradeId);
@@ -468,7 +512,7 @@ function AlIdrisiApp() {
           setStudents((prev) =>
             existingId ? prev.map((s) => (s.id === existingId ? saved : s)) : [...prev, saved],
           );
-          syncReligionIfActive(saved);
+          syncPrefsIfActive(saved);
           showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${saved.name} بنجاح.`);
           return saved;
         } catch (err) {
@@ -482,6 +526,7 @@ function AlIdrisiApp() {
         name: input.name,
         gradeId: input.gradeId,
         religion: input.religion,
+        educationTrack: input.educationTrack,
         note: input.note,
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -489,7 +534,7 @@ function AlIdrisiApp() {
       setStudents((prev) =>
         existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
       );
-      syncReligionIfActive(localSt);
+      syncPrefsIfActive(localSt);
       showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
       return localSt;
     } finally {
@@ -883,6 +928,7 @@ function AlIdrisiApp() {
                 setQuestionModalOpen(true);
               }}
               onOpenAbout={() => setAboutModalOpen(true)}
+              onRecordAnswer={handleRecordQuizAnswer}
             />
           )}
 
@@ -1070,6 +1116,7 @@ function AlIdrisiApp() {
           students={students}
           activeStudentId={activeStudentId}
           defaultReligion={displayPrefs.religionTrack === 'christian' ? 'christian' : 'islam'}
+          defaultEducationTrack={displayPrefs.educationTrack}
           isParentSignedIn={Boolean(user)}
           saving={saving}
           onClose={() => setStudentModalOpen(false)}
