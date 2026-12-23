@@ -462,6 +462,9 @@ jobs:
           mkdir -p ~/.android
           cd android
           chmod +x gradlew
+          KEYSTORE_PASS="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
+          KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '\r\n')"
           EFFECTIVE_KEY_ALIAS="${KEY_ALIAS:-alidrisi}"
           EFFECTIVE_KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
 
@@ -486,13 +489,31 @@ jobs:
 
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
             echo "Using PERMANENT release signing keystore (alias: $EFFECTIVE_KEY_ALIAS)"
-            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/release.keystore
-            trap 'rm -f app/release.keystore' EXIT
-
-            # Validate keystore & password immediately before Gradle starts
-            if ! keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASS" -alias "$EFFECTIVE_KEY_ALIAS" >/dev/null 2>&1; then
-              echo "::error::Keystore validation failed! Check ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS (default: alidrisi)."
+            if ! printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/release.keystore 2>/tmp/b64.log; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64:"
+              cat /tmp/b64.log || true
               exit 1
+            fi
+            trap 'rm -f app/release.keystore /tmp/kt-list.log /tmp/b64.log' EXIT
+            echo "Decoded keystore size (bytes): $(wc -c < app/release.keystore)"
+
+            # Validate keystore & auto-detect alias if needed
+            if ! keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASS" -alias "$EFFECTIVE_KEY_ALIAS" >/dev/null 2>&1; then
+              if keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASS" >/tmp/kt-list.log 2>&1; then
+                DETECTED_ALIAS=$(grep -iE "PrivateKeyEntry" /tmp/kt-list.log | head -n 1 | cut -d',' -f1 | tr -d '[:space:]')
+                if [ -n "$DETECTED_ALIAS" ]; then
+                  echo "Auto-detected alias inside keystore: $DETECTED_ALIAS"
+                  EFFECTIVE_KEY_ALIAS="$DETECTED_ALIAS"
+                else
+                  echo "::error::Keystore opened, but no PrivateKeyEntry alias was found:"
+                  cat /tmp/kt-list.log || true
+                  exit 1
+                fi
+              else
+                echo "::error::Keystore failed to open (check ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD):"
+                cat /tmp/kt-list.log || true
+                exit 1
+              fi
             fi
             echo "Keystore validated successfully!"
             keytool -list -v -keystore app/release.keystore -storepass "$KEYSTORE_PASS" -alias "$EFFECTIVE_KEY_ALIAS" | grep -E "SHA256:" | head -n 1 || true
