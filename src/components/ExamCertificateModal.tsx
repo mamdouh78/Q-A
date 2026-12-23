@@ -1,7 +1,8 @@
-import { Award, MessageCircle, Printer, Star, X } from 'lucide-react';
+import { MessageCircle, Printer, Star, X } from 'lucide-react';
 import { useState } from 'react';
 import { ACADEMIC_YEAR, toArabicDigits } from '../data/grades';
 import { buildWhatsAppShareUrl } from '../lib/achievements';
+import { CertificateLogoHeader, IdrisiCircularSeal } from './CertificateBranding';
 
 interface ExamCertificateModalProps {
   open: boolean;
@@ -96,65 +97,67 @@ export function ExamCertificateModal({
 
         <article
           id="exam-certificate-sheet"
-          className="bg-[#FFFDF7] border-4 border-double border-gold rounded-2xl p-6 sm:p-9 text-center space-y-4"
+          className="bg-[#FFFDF7] text-[#0F172A] border-4 border-double border-gold rounded-2xl p-5 sm:p-8 text-center space-y-4 relative overflow-hidden"
         >
-          <div className="w-14 h-14 rounded-full bg-gold-soft text-gold mx-auto flex items-center justify-center border border-gold/40">
-            <Award className="w-8 h-8" aria-hidden="true" />
-          </div>
+          <CertificateLogoHeader subtitle="شهادة تفوّق وتقدير منزلية" />
 
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-accent">
-              تطبيق سؤال وجواب - الإدريسي · شهادة تفوّق منزلية
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-ink">
-              شهادة تقدير وتميّز
-            </h2>
-          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+            شهادة تقدير وتميّز
+          </h2>
 
           <div className="flex items-center justify-center gap-1.5" aria-label={`تقييم ${stars} نجوم`}>
             {[1, 2, 3].map((n) => (
               <Star
                 key={n}
-                className={`w-7 h-7 ${n <= stars ? 'text-gold fill-gold' : 'text-border-hairline'}`}
+                className={`w-7 h-7 ${n <= stars ? 'text-gold fill-gold' : 'text-[#CBD5E1]'}`}
                 aria-hidden="true"
               />
             ))}
           </div>
 
-          <p className="text-sm text-ink-muted">تُمنح بكل فخر وتقدير إلى الطالب / الطالبة</p>
+          <p className="text-sm text-[#475569]">تُمنح بكل فخر وتقدير إلى الطالب / الطالبة</p>
 
-          <p className="font-display text-2xl sm:text-4xl font-extrabold text-[#15489E] py-1.5 border-b-2 border-dashed border-gold/60 inline-block px-6">
+          <p className="font-display text-2xl sm:text-4xl font-extrabold text-[#15489E] py-1.5 border-b-2 border-dashed border-gold/70 inline-block px-6">
             {studentName.trim() || 'بطل الإدريسي'}
           </p>
 
-          <p className="text-sm sm:text-base text-ink leading-relaxed">
+          <p className="text-sm sm:text-base text-[#1E293B] leading-relaxed">
             لأدائه المتميّز في <strong>{examTitle}</strong>
           </p>
 
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">الدرجة</p>
-              <p className="text-sm sm:text-base font-extrabold text-ink mt-0.5 tabular-nums">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-1">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-2.5 sm:p-3">
+              <p className="text-[11px] text-[#64748B]">الدرجة</p>
+              <p className="text-sm sm:text-base font-extrabold text-[#0F172A] mt-0.5 tabular-nums">
                 {toArabicDigits(earnedMarks)} / {toArabicDigits(totalMarks)}
               </p>
             </div>
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">النسبة</p>
-              <p className="text-sm sm:text-base font-extrabold text-accent mt-0.5 tabular-nums">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-2.5 sm:p-3">
+              <p className="text-[11px] text-[#64748B]">النسبة</p>
+              <p className="text-sm sm:text-base font-extrabold text-[#15489E] mt-0.5 tabular-nums">
                 {toArabicDigits(percent)}٪
               </p>
             </div>
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">التقدير</p>
-              <p className="text-sm sm:text-base font-extrabold text-success mt-0.5">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-2.5 sm:p-3">
+              <p className="text-[11px] text-[#64748B]">التقدير</p>
+              <p className="text-sm sm:text-base font-extrabold text-[#047857] mt-0.5">
                 {ratingLabel}
               </p>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-border-hairline/70 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-            <span>{gradeName} · {displayDate}</span>
-            <span>العام الدراسي {ACADEMIC_YEAR} · تحفيز منزلي</span>
+          <div className="pt-4 border-t border-[#E5DEC9] flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-center sm:text-right space-y-1 text-xs text-[#475569]">
+              <p className="font-bold text-[#0F172A]">
+                {gradeName} · {displayDate}
+              </p>
+              <p>العام الدراسي {ACADEMIC_YEAR} · تحفيز منزلي</p>
+              <p className="pt-2 text-[11px] text-[#64748B]">
+                توقيع ولي الأمر: ..............................
+              </p>
+            </div>
+
+            <IdrisiCircularSeal className="w-24 h-24 sm:w-28 sm:h-28 shrink-0" />
           </div>
         </article>
 

@@ -1,7 +1,8 @@
-import { Award, MessageCircle, Printer } from 'lucide-react';
+import { MessageCircle, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { ACADEMIC_YEAR, toArabicDigits } from '../data/grades';
 import { buildWhatsAppShareUrl } from '../lib/achievements';
+import { CertificateLogoHeader, IdrisiCircularSeal } from './CertificateBranding';
 
 interface CertificatePanelProps {
   defaultStudentName: string;
@@ -49,6 +50,17 @@ export function CertificatePanel({
 
   const shareUrl = buildWhatsAppShareUrl(shareText);
 
+  const handlePrint = () => {
+    document.body.classList.add('printing-certificate');
+    const cleanup = () => {
+      document.body.classList.remove('printing-certificate');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  };
+
   return (
     <div className="space-y-4">
       {/* Controls (hidden when printing) */}
@@ -79,7 +91,7 @@ export function CertificatePanel({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -98,59 +110,64 @@ export function CertificatePanel({
       </div>
 
       {/* Certificate Sheet */}
-      <article className="bg-[#FFFDF7] border-4 border-double border-gold rounded-2xl p-6 sm:p-10 text-center relative overflow-hidden">
+      <article
+        id="exam-certificate-sheet"
+        className="bg-[#FFFDF7] text-[#0F172A] border-4 border-double border-gold rounded-2xl p-6 sm:p-10 text-center relative overflow-hidden"
+      >
         <div className="max-w-2xl mx-auto space-y-4">
-          <div className="w-14 h-14 rounded-full bg-gold-soft text-gold mx-auto flex items-center justify-center border border-gold/40">
-            <Award className="w-8 h-8" aria-hidden="true" />
-          </div>
+          <CertificateLogoHeader subtitle="شهادة تشجيع وتقدير منزلية" />
 
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-accent">
-              تطبيق سؤال وجواب - الإدريسي · شهادة تشجيع منزلية
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-ink">
-              شهادة تفوّق وتقدير
-            </h2>
-          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+            شهادة تفوّق وتقدير
+          </h2>
 
-          <p className="text-sm text-ink-muted">تُمنح بكل فخر وتقدير إلى الطالب / الطالبة</p>
+          <p className="text-sm text-[#475569]">تُمنح بكل فخر وتقدير إلى الطالب / الطالبة</p>
 
-          <p className="font-display text-2xl sm:text-4xl font-extrabold text-[#15489E] py-2 border-b-2 border-dashed border-gold/60 inline-block px-6">
+          <p className="font-display text-2xl sm:text-4xl font-extrabold text-[#15489E] py-2 border-b-2 border-dashed border-gold/70 inline-block px-6">
             {studentName.trim() || 'بطل الإدريسي'}
           </p>
 
-          <p className="text-sm sm:text-base text-ink leading-relaxed">
+          <p className="text-sm sm:text-base text-[#1E293B] leading-relaxed">
             {reason.trim() || 'للاجتهاد والمواظبة في المراجعة المنزلية'}
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">الصف الدراسي</p>
-              <p className="text-xs sm:text-sm font-bold text-ink mt-0.5 truncate">{gradeName}</p>
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-3">
+              <p className="text-[11px] text-[#64748B]">الصف الدراسي</p>
+              <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 truncate">
+                {gradeName}
+              </p>
             </div>
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">المستوى</p>
-              <p className="text-xs sm:text-sm font-bold text-accent mt-0.5 tabular-nums">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-3">
+              <p className="text-[11px] text-[#64748B]">المستوى</p>
+              <p className="text-xs sm:text-sm font-bold text-[#15489E] mt-0.5 tabular-nums">
                 {toArabicDigits(level)} · {levelTitle}
               </p>
             </div>
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">نقاط الإنجاز</p>
-              <p className="text-xs sm:text-sm font-bold text-gold mt-0.5 tabular-nums">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-3">
+              <p className="text-[11px] text-[#64748B]">نقاط الإنجاز</p>
+              <p className="text-xs sm:text-sm font-bold text-[#B45309] mt-0.5 tabular-nums">
                 {toArabicDigits(xp)} نقطة
               </p>
             </div>
-            <div className="bg-surface border border-border-hairline rounded-xl p-3">
-              <p className="text-[11px] text-ink-muted">أسئلة مُتقَنة</p>
-              <p className="text-xs sm:text-sm font-bold text-success mt-0.5 tabular-nums">
+            <div className="bg-white border border-[#E5DEC9] rounded-xl p-3">
+              <p className="text-[11px] text-[#64748B]">أسئلة مُتقَنة</p>
+              <p className="text-xs sm:text-sm font-bold text-[#047857] mt-0.5 tabular-nums">
                 {toArabicDigits(masteredCount)} سؤال
               </p>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border-hairline/70 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-            <span>التاريخ: {displayDate}</span>
-            <span>العام الدراسي {ACADEMIC_YEAR} · تحفيز منزلي غير رسمي</span>
+          <div className="pt-4 border-t border-[#E5DEC9] flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-center sm:text-right space-y-1 text-xs text-[#475569]">
+              <p className="font-bold text-[#0F172A]">التاريخ: {displayDate}</p>
+              <p>العام الدراسي {ACADEMIC_YEAR} · تحفيز منزلي</p>
+              <p className="pt-2 text-[11px] text-[#64748B]">
+                توقيع ولي الأمر: ..............................
+              </p>
+            </div>
+
+            <IdrisiCircularSeal className="w-26 h-26 sm:w-32 sm:h-32 shrink-0" />
           </div>
         </div>
       </article>

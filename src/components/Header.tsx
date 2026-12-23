@@ -125,9 +125,9 @@ export function Header({
   return (
     <>
       <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-border-hairline no-print">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand logo (opens About & updates) + wordmark (goes Home) */}
-          <div className="inline-flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 md:flex-initial">
             <button
               type="button"
               onClick={onOpenAbout}
@@ -147,9 +147,10 @@ export function Header({
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="font-display text-base sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-display text-sm sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:opacity-90 transition-opacity truncate min-w-0 cursor-pointer text-right"
             >
-              سؤال وجواب - الإدريسي
+              <span className="sm:hidden">الإدريسي · سؤال وجواب</span>
+              <span className="hidden sm:inline">سؤال وجواب - الإدريسي</span>
             </button>
           </div>
 
@@ -182,13 +183,13 @@ export function Header({
           )}
 
           {/* Zone 3: Sound Toggle + Display Fit Popover + Account */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleGlobalSound}
               aria-label={soundMuted ? 'تشغيل المؤثرات والتصفيق' : 'كتم المؤثرات والتصفيق'}
               title={soundMuted ? 'تشغيل صوت التصفيق والتشجيع' : 'كتم صوت التصفيق والتشجيع'}
-              className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+              className={`p-1.5 sm:p-2 rounded-lg border transition-colors cursor-pointer ${
                 soundMuted
                   ? 'bg-danger-soft/70 border-danger/30 text-danger'
                   : 'bg-canvas border-border-hairline text-accent hover:border-accent/40'
@@ -212,7 +213,7 @@ export function Header({
                 aria-label="ملاءمة العرض والمظهر"
                 title="ملاءمة العرض (موبايل / كمبيوتر / ليلي / حجم الخط)"
                 aria-expanded={displayOpen}
-                className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                className={`p-1.5 sm:p-2 rounded-lg border transition-colors cursor-pointer ${
                   displayOpen || displayPrefs.theme !== 'light' || displayPrefs.deviceFit !== 'auto'
                     ? 'bg-accent-soft border-accent/30 text-accent'
                     : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink hover:border-accent/40'
@@ -385,11 +386,11 @@ export function Header({
                       setMenuOpen((prev) => !prev);
                       setDisplayOpen(false);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-accent-soft text-accent text-xs sm:text-sm font-semibold hover:bg-accent hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-accent-soft text-accent text-xs sm:text-sm font-semibold hover:bg-accent hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     aria-expanded={menuOpen}
                   >
-                    <UserIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="max-w-[85px] sm:max-w-[110px] truncate">{activeLabel}</span>
+                    <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                    <span className="max-w-[54px] sm:max-w-[110px] truncate">{activeLabel}</span>
                   </button>
                   {menuOpen && (
                     <div className="absolute left-0 top-12 w-60 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
@@ -472,9 +473,12 @@ export function Header({
                 <button
                   type="button"
                   onClick={onOpenStudents}
-                  className="px-3 sm:px-4 py-2 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  aria-label="ملفات الأبناء"
+                  className="inline-flex items-center gap-1 px-2 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-accent text-white text-xs sm:text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  ملفات الأبناء
+                  <Users className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
+                  <span className="sm:hidden">الأبناء</span>
+                  <span className="hidden sm:inline">ملفات الأبناء</span>
                 </button>
               )}
             </div>
