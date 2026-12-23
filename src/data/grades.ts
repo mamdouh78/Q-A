@@ -60,11 +60,20 @@ export const SUBJECTS: SubjectDefinition[] = [
   {
     id: 'religion',
     name: 'التربية الدينية الإسلامية',
-    shortName: 'تربية دينية',
+    shortName: 'دين إسلامي',
     code: 'RE',
     accentHex: '#0F766E',
     softBgHex: '#E6F4F2',
     textHex: '#0A544E',
+  },
+  {
+    id: 'christian_religion',
+    name: 'التربية الدينية المسيحية',
+    shortName: 'دين مسيحي',
+    code: 'CR',
+    accentHex: '#4F46E5',
+    softBgHex: '#EEF2FF',
+    textHex: '#3730A3',
   },
   {
     id: 'ict',
@@ -99,7 +108,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف الأولى',
     yearLabel: ACADEMIC_YEAR,
     description: 'تأسيس القراءة والكتابة العربية، الأعداد والجمع والطرح، ومفاهيم اكتشف والإنجليزية.',
-    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion'],
     order: 1,
   },
   {
@@ -110,7 +119,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف الأولى',
     yearLabel: ACADEMIC_YEAR,
     description: 'تنمية الفهم القرائي والأساليب، القيمة المكانية والقياس، والمهارات الحياتية.',
-    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion'],
     order: 2,
   },
   {
@@ -121,7 +130,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف الأولى',
     yearLabel: ACADEMIC_YEAR,
     description: 'بداية جدول الضرب والقسمة والكسور، التعبير والقواعد المبسطة، واستكشاف البيئة.',
-    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion'],
     order: 3,
   },
   {
@@ -132,7 +141,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف العليا',
     yearLabel: ACADEMIC_YEAR,
     description: 'انطلاق العلوم والدراسات الاجتماعية وتكنولوجيا المعلومات والمهارات المهنية.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion'],
     order: 4,
   },
   {
@@ -143,7 +152,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف العليا',
     yearLabel: ACADEMIC_YEAR,
     description: 'الكسور العشرية، الأنظمة البيئية والطاقة، جغرافية وتاريخ مصر القديمة.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion'],
     order: 5,
   },
   {
@@ -154,7 +163,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'الابتدائية — الصفوف العليا',
     yearLabel: ACADEMIC_YEAR,
     description: 'الأعداد النسبية والمعادلات، الخلية والطاقة الحرارية، والوطن العربي جغرافياً وتاريخياً.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion'],
     order: 6,
   },
   {
@@ -165,7 +174,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'المرحلة الإعدادية',
     yearLabel: ACADEMIC_YEAR,
     description: 'المنهج الإعدادي المطوّر: النحو والأدب، الجبر والهندسة، الذرة والطاقة، وحضارات أفريقيا.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion'],
     order: 7,
   },
   {
@@ -176,7 +185,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'المرحلة الإعدادية',
     yearLabel: ACADEMIC_YEAR,
     description: 'الجدول الدوري والروابط الكيميائية، نظرية فيثاغورس والمثلثات، وتاريخ الدولة الإسلامية.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion'],
     order: 8,
   },
   {
@@ -187,7 +196,7 @@ export const BUILT_IN_GRADES: GradeDefinition[] = [
     stageLabel: 'المرحلة الإعدادية',
     yearLabel: ACADEMIC_YEAR,
     description: 'الشهادة الإعدادية: المرايا والعدسات والوراثة، الدوال وحساب المثلثات، ومصر الحديثة.',
-    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion'],
+    subjectIds: ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion'],
     order: 9,
   },
 ];

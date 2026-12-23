@@ -74,11 +74,14 @@ export interface ExamPaperDefinition {
   targetCount: number;
 }
 
+export type StudentReligion = 'islam' | 'christian';
+
 export interface StudentProfile {
   id: string;
   ownerId: string;
   name: string;
   gradeId: string;
+  religion?: StudentReligion;
   note?: string;
   createdAt: number;
   updatedAt: number;

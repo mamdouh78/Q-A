@@ -1,19 +1,25 @@
 import { Check, Pencil, Plus, Trash2, UserCheck, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { GradeDefinition, StudentProfile } from '../types';
+import type { GradeDefinition, StudentProfile, StudentReligion } from '../types';
 import { VALIDATION } from '../types';
+
+const RELIGION_LABELS: Record<StudentReligion, string> = {
+  islam: 'تربية دينية إسلامية',
+  christian: 'تربية دينية مسيحية',
+};
 
 interface StudentSwitcherModalProps {
   open: boolean;
   grades: GradeDefinition[];
   students: StudentProfile[];
   activeStudentId: string | null;
+  defaultReligion?: StudentReligion;
   isParentSignedIn: boolean;
   saving: boolean;
   onClose: () => void;
   onSelectStudent: (studentId: string | null) => void;
   onSaveStudent: (
-    input: { name: string; gradeId: string; note?: string },
+    input: { name: string; gradeId: string; religion: StudentReligion; note?: string },
     existingId?: string,
   ) => Promise<StudentProfile>;
   onDeleteStudent: (studentId: string) => Promise<void>;
@@ -25,6 +31,7 @@ export function StudentSwitcherModal({
   grades,
   students,
   activeStudentId,
+  defaultReligion = 'islam',
   isParentSignedIn,
   saving,
   onClose,
@@ -37,6 +44,7 @@ export function StudentSwitcherModal({
   const [editing, setEditing] = useState<StudentProfile | null>(null);
   const [name, setName] = useState('');
   const [gradeId, setGradeId] = useState(grades[3]?.id || grades[0]?.id || 'grade-4p');
+  const [religion, setReligion] = useState<StudentReligion>(defaultReligion);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -50,12 +58,13 @@ export function StudentSwitcherModal({
       setEditing(null);
       setName('');
       setGradeId(grades[3]?.id || grades[0]?.id || 'grade-4p');
+      setReligion(defaultReligion);
       setNote('');
     } else {
       setFormOpen(false);
       setEditing(null);
     }
-  }, [open, students.length, grades]);
+  }, [open, students.length, grades, defaultReligion]);
 
   if (!open) return null;
 
@@ -65,6 +74,7 @@ export function StudentSwitcherModal({
     setEditing(null);
     setName('');
     setGradeId(grades[3]?.id || grades[0]?.id || 'grade-4p');
+    setReligion(defaultReligion);
     setNote('');
     setError('');
     setFormOpen(true);
@@ -74,6 +84,7 @@ export function StudentSwitcherModal({
     setEditing(st);
     setName(st.name);
     setGradeId(st.gradeId);
+    setReligion(st.religion || defaultReligion);
     setNote(st.note || '');
     setError('');
     setFormOpen(true);
@@ -92,6 +103,7 @@ export function StudentSwitcherModal({
         {
           name: cleanName.slice(0, VALIDATION.studentNameMax),
           gradeId,
+          religion,
           note: note.trim().slice(0, VALIDATION.studentNoteMax) || undefined,
         },
         editing?.id,
@@ -212,6 +224,7 @@ export function StudentSwitcherModal({
                           </p>
                           <p className="text-xs text-ink-muted truncate">
                             {gradeMap[st.gradeId] || st.gradeId}
+                            {st.religion ? ` · ${RELIGION_LABELS[st.religion]}` : ''}
                             {st.note ? ` · ${st.note}` : ''}
                           </p>
                         </div>
@@ -341,6 +354,47 @@ export function StudentSwitcherModal({
                   ))}
                 </select>
               </label>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-ink">التربية الدينية</span>
+                <div
+                  role="radiogroup"
+                  aria-label="التربية الدينية"
+                  className="grid grid-cols-2 gap-2.5"
+                >
+                  {(
+                    [
+                      { id: 'islam', label: 'التربية الدينية الإسلامية' },
+                      { id: 'christian', label: 'التربية الدينية المسيحية' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = religion === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setReligion(opt.id)}
+                        className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-accent text-white border-accent shadow-xs'
+                            : 'bg-canvas text-ink border-border-hairline hover:border-accent/50'
+                        }`}
+                      >
+                        <Check
+                          className={`w-4 h-4 shrink-0 ${selected ? 'opacity-100' : 'opacity-0'}`}
+                          aria-hidden="true"
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-ink-muted">
+                  تظهر للطالب مادة الدين المختارة فقط في المذاكرة والامتحانات المجمّعة.
+                </p>
+              </div>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-ink">ملاحظة اختيارية (مثل: الفصل أو المدرسة)</span>

@@ -352,6 +352,11 @@ export function ProgressView({
                             <h2 className="text-sm font-bold text-ink truncate">{st.name}</h2>
                             <p className="text-[11px] text-ink-muted truncate">
                               {gradeNameMap[st.gradeId] || st.gradeId}
+                              {st.religion === 'islam'
+                                ? ' · دين إسلامي'
+                                : st.religion === 'christian'
+                                  ? ' · دين مسيحي'
+                                  : ''}
                             </p>
                           </div>
                         </div>

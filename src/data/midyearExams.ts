@@ -1119,6 +1119,64 @@ function buildMidyearPapersForGrade(
     );
   }
 
+  // Add Islamic Religion exam paper for ALL grades (including 1st Primary)
+  papers.push({
+    id: `paper-my-${gradeId}-religion`,
+    title: `امتحان نصف العام — التربية الدينية الإسلامية (${shortName})`,
+    subtitle: 'عقيدة وعبادات وسيرة وأخلاق إسلامية مع تصحيح وشرح فوري',
+    gradeId,
+    subjectId: 'religion',
+    term: 'term1',
+    category: 'midyear',
+    durationMinutes: 15,
+    totalMarks: 20,
+    targetCount: gradeId === 'grade-1p' ? 12 : 10,
+  });
+
+  // Add Christian Religion exam paper for ALL grades (including 1st Primary)
+  papers.push({
+    id: `paper-my-${gradeId}-christian-religion`,
+    title: `امتحان نصف العام — التربية الدينية المسيحية (${shortName})`,
+    subtitle: 'قيم ومحبة وآيات وقصص وتاريخ الكنيسة المصرية مع تصحيح وشرح فوري',
+    gradeId,
+    subjectId: 'christian_religion',
+    term: 'term1',
+    category: 'midyear',
+    durationMinutes: 15,
+    totalMarks: 20,
+    targetCount: gradeId === 'grade-1p' ? 10 : 5,
+  });
+
+  // Add Practical Exam papers (Science & ICT) for Preparatory grades
+  if (gradeId === 'grade-1m' || gradeId === 'grade-2m' || gradeId === 'grade-3m') {
+    papers.push(
+      {
+        id: `paper-my-${gradeId}-practical-science`,
+        title: `امتحان العملي — العلوم (${shortName})`,
+        subtitle: 'تجارب معملية وأدوات ورسوم بيانية متوقعة في الامتحان العملي للشهادة الإعدادية والإعدادي',
+        gradeId,
+        subjectId: 'science',
+        term: 'term1',
+        category: 'midyear',
+        durationMinutes: 15,
+        totalMarks: 20,
+        targetCount: gradeId === 'grade-3m' ? 10 : 8,
+      },
+      {
+        id: `paper-my-${gradeId}-practical-ict`,
+        title: `امتحان العملي — الحاسب وتكنولوجيا المعلومات (${shortName})`,
+        subtitle: 'تدريبات عملية على الملفات، HTML، خرائط التدفق، وVisual Basic حسب الصف',
+        gradeId,
+        subjectId: 'ict',
+        term: 'term1',
+        category: 'midyear',
+        durationMinutes: 15,
+        totalMarks: 20,
+        targetCount: gradeId === 'grade-3m' ? 7 : 6,
+      },
+    );
+  }
+
   return papers;
 }
 
@@ -1146,7 +1204,8 @@ function buildMinistryPapersForGrade(
     discover: 'متعدد التخصصات (اكتشف)',
     science: 'العلوم',
     social: 'الدراسات الاجتماعية',
-    religion: 'التربية الدينية',
+    religion: 'التربية الدينية الإسلامية',
+    christian_religion: 'التربية الدينية المسيحية',
     ict: 'تكنولوجيا المعلومات',
     skills: 'المهارات المهنية',
   };
@@ -1166,13 +1225,13 @@ function buildMinistryPapersForGrade(
 }
 
 export const MINISTRY_EXAM_PAPERS: ExamPaperDefinition[] = [
-  ...buildMinistryPapersForGrade('grade-1p', 'أولى ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
-  ...buildMinistryPapersForGrade('grade-2p', 'ثانية ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
-  ...buildMinistryPapersForGrade('grade-3p', 'ثالثة ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion']),
-  ...buildMinistryPapersForGrade('grade-4p', 'رابعة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
-  ...buildMinistryPapersForGrade('grade-5p', 'خامسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
-  ...buildMinistryPapersForGrade('grade-6p', 'سادسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion']),
-  ...buildMinistryPapersForGrade('grade-1m', 'أولى إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
-  ...buildMinistryPapersForGrade('grade-2m', 'ثانية إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
-  ...buildMinistryPapersForGrade('grade-3m', 'ثالثة إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion']),
+  ...buildMinistryPapersForGrade('grade-1p', 'أولى ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-2p', 'ثانية ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-3p', 'ثالثة ابتدائي', ['arabic', 'math', 'english', 'discover', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-4p', 'رابعة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-5p', 'خامسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-6p', 'سادسة ابتدائي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'skills', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-1m', 'أولى إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-2m', 'ثانية إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion']),
+  ...buildMinistryPapersForGrade('grade-3m', 'ثالثة إعدادي', ['arabic', 'math', 'english', 'science', 'social', 'ict', 'religion', 'christian_religion']),
 ];

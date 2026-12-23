@@ -101,12 +101,13 @@ service cloud.firestore {
 
     function isValidStudentProfile(data, userId) {
       return data.keys().hasAll(['ownerId', 'name', 'gradeId', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'name', 'gradeId', 'note', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'gradeId', 'religion', 'note', 'createdAt', 'updatedAt']) &&
         data.ownerId == request.auth.uid &&
         data.ownerId == userId &&
         isValidId(data.ownerId) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
         isValidShortId(data.gradeId) &&
+        (!('religion' in data) || data.religion in ['islam', 'christian']) &&
         isOptionalString(data, 'note', 120) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -225,7 +226,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gradeId', 'note', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gradeId', 'religion', 'note', 'updatedAt']) &&
           parentUserExists(userId);
 
         allow delete: if isOwner(userId) && isValidShortId(studentId);

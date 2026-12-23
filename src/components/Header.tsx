@@ -16,7 +16,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { DeviceFitMode, DisplayPrefs, FontScale, ReadingTheme } from '../lib/displayPrefs';
+import type {
+  DeviceFitMode,
+  DisplayPrefs,
+  FontScale,
+  ReadingTheme,
+  ReligionTrack,
+} from '../lib/displayPrefs';
 import type { ActiveView, StudentProfile } from '../types';
 
 interface HeaderProps {
@@ -86,6 +92,8 @@ export function Header({
     onChangeDisplayPrefs({ ...displayPrefs, theme });
   const setFontScale = (fontScale: FontScale) =>
     onChangeDisplayPrefs({ ...displayPrefs, fontScale });
+  const setReligionTrack = (religionTrack: ReligionTrack) =>
+    onChangeDisplayPrefs({ ...displayPrefs, religionTrack });
 
   return (
     <>
@@ -235,6 +243,37 @@ export function Header({
                             className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
                               active
                                 ? 'bg-accent-soft text-accent border-accent/40'
+                                : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-border-hairline pt-3">
+                    <p className="text-[11px] font-bold text-ink-muted">مادة التربية الدينية</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'both' as const, label: 'الكل' },
+                        { id: 'islam' as const, label: 'إسلامي' },
+                        { id: 'christian' as const, label: 'مسيحي' },
+                      ].map((opt) => {
+                        const active = displayPrefs.religionTrack === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setReligionTrack(opt.id)}
+                            className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? opt.id === 'christian'
+                                  ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
+                                  : opt.id === 'islam'
+                                    ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                                    : 'bg-[#15489E] text-white border-[#15489E]'
                                 : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
                             }`}
                           >

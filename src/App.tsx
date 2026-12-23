@@ -14,6 +14,7 @@ import { StudentSwitcherModal } from './components/StudentModal';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { UpdatePromptBanner } from './components/UpdatePromptBanner';
 import { useAppUpdate } from './hooks/useAppUpdate';
+import { CHRISTIAN_RELIGION_BANK_2027 } from './data/christianReligionBank2027';
 import { BOOK_STYLE_QUESTIONS } from './data/bookStyleExams';
 import { COMPREHENSIVE_MIDYEAR_2027 } from './data/comprehensiveMidyear2027';
 import { EXAM_NIGHT_BANK_2027 } from './data/examNightBank2027';
@@ -21,6 +22,7 @@ import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
 import { BUILT_IN_GRADES } from './data/grades';
 import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
+import { RELIGION_AND_PRACTICAL_BANK_2027 } from './data/religionAndPracticalBank2027';
 import { recordDailyActivity } from './lib/achievements';
 import {
   type DisplayPrefs,
@@ -56,6 +58,7 @@ import {
   type QuestionProgress,
   type QuizAttempt,
   type StudentProfile,
+  type StudentReligion,
   type StudyQuestion,
   type TermFilter,
   generateDocId,
@@ -195,6 +198,14 @@ function AlIdrisiApp() {
               ? profile.activeStudentId
               : data.students[0]?.id || null;
           setActiveStudentId(validActive);
+          const initialStudent = data.students.find((s) => s.id === validActive);
+          if (initialStudent?.religion) {
+            setDisplayPrefs((prev) =>
+              prev.religionTrack === initialStudent.religion
+                ? prev
+                : { ...prev, religionTrack: initialStudent.religion! },
+            );
+          }
           setCustomGrades(data.customGrades);
           setCustomQuestions(data.customQuestions);
           setAllProgressDocs(data.progressMap);
@@ -204,11 +215,19 @@ function AlIdrisiApp() {
             setCloudOffline(true);
             const guest = loadGuestStore();
             setStudents(guest.students);
-            setActiveStudentId(
+            const guestActiveId =
               guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
                 ? guest.activeStudentId
-                : null,
-            );
+                : null;
+            setActiveStudentId(guestActiveId);
+            const guestStudent = guest.students.find((s) => s.id === guestActiveId);
+            if (guestStudent?.religion) {
+              setDisplayPrefs((prev) =>
+                prev.religionTrack === guestStudent.religion
+                  ? prev
+                  : { ...prev, religionTrack: guestStudent.religion! },
+              );
+            }
             setCustomGrades(guest.customGrades);
             setCustomQuestions(guest.customQuestions);
             setAllProgressDocs(guest.progressMap);
@@ -227,11 +246,19 @@ function AlIdrisiApp() {
         setCloudOffline(false);
         const guest = loadGuestStore();
         setStudents(guest.students);
-        setActiveStudentId(
+        const guestActiveId =
           guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
             ? guest.activeStudentId
-            : null,
-        );
+            : null;
+        setActiveStudentId(guestActiveId);
+        const guestStudent = guest.students.find((s) => s.id === guestActiveId);
+        if (guestStudent?.religion) {
+          setDisplayPrefs((prev) =>
+            prev.religionTrack === guestStudent.religion
+              ? prev
+              : { ...prev, religionTrack: guestStudent.religion! },
+          );
+        }
         setCustomGrades(guest.customGrades);
         setCustomQuestions(guest.customQuestions);
         setAllProgressDocs(guest.progressMap);
@@ -293,6 +320,8 @@ function AlIdrisiApp() {
     () => [
       ...customQuestions,
       ...BOOK_STYLE_QUESTIONS,
+      ...CHRISTIAN_RELIGION_BANK_2027,
+      ...RELIGION_AND_PRACTICAL_BANK_2027,
       ...EXAM_NIGHT_BANK_2027,
       ...COMPREHENSIVE_MIDYEAR_2027,
       ...MIDYEAR_EXAM_QUESTIONS,
@@ -301,6 +330,23 @@ function AlIdrisiApp() {
     ],
     [customQuestions],
   );
+
+  const visibleGrades = useMemo(() => {
+    const track = displayPrefs.religionTrack;
+    if (track === 'both') return allGrades;
+    const hideId = track === 'islam' ? 'christian_religion' : 'religion';
+    return allGrades.map((g) => ({
+      ...g,
+      subjectIds: g.subjectIds.filter((sid) => sid !== hideId),
+    }));
+  }, [allGrades, displayPrefs.religionTrack]);
+
+  const visibleQuestions = useMemo(() => {
+    const track = displayPrefs.religionTrack;
+    if (track === 'both') return allQuestions;
+    const hideId = track === 'islam' ? 'christian_religion' : 'religion';
+    return allQuestions.filter((q) => q.subjectId !== hideId);
+  }, [allQuestions, displayPrefs.religionTrack]);
   const masteredCount = useMemo(
     () => Object.values(progressMap).filter((p) => p.mastery === 'mastered').length,
     [progressMap],
@@ -348,6 +394,13 @@ function AlIdrisiApp() {
     const chosen = students.find((s) => s.id === studentId);
     if (chosen) {
       setSelectedGradeId(chosen.gradeId);
+      if (chosen.religion) {
+        setDisplayPrefs((prev) =>
+          prev.religionTrack === chosen.religion
+            ? prev
+            : { ...prev, religionTrack: chosen.religion! },
+        );
+      }
       showToast(`تم الدخول باسم الطالب: ${chosen.name}`);
     } else {
       showToast('تم التبديل إلى وضع ولي الأمر العام.');
@@ -363,38 +416,54 @@ function AlIdrisiApp() {
   };
 
   const handleSaveStudent = async (
-    input: { name: string; gradeId: string; note?: string },
+    input: { name: string; gradeId: string; religion: StudentReligion; note?: string },
     existingId?: string,
   ): Promise<StudentProfile> => {
     setSaving(true);
     try {
-    if (user && !cloudOffline) {
-      try {
-        const saved = await saveStudentProfile(user.uid, input, existingId);
-        setStudents((prev) =>
-          existingId ? prev.map((s) => (s.id === existingId ? saved : s)) : [...prev, saved],
-        );
-        showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${saved.name} بنجاح.`);
-        return saved;
-      } catch (err) {
-        if (!isFirestoreOfflineError(err)) throw err;
-        setCloudOffline(true);
+      const syncReligionIfActive = (saved: StudentProfile) => {
+        if (saved.religion && (!existingId || existingId === activeStudentId)) {
+          setDisplayPrefs((prev) =>
+            prev.religionTrack === saved.religion
+              ? prev
+              : { ...prev, religionTrack: saved.religion! },
+          );
+        }
+        if (!existingId) {
+          setSelectedGradeId(saved.gradeId);
+        }
+      };
+
+      if (user && !cloudOffline) {
+        try {
+          const saved = await saveStudentProfile(user.uid, input, existingId);
+          setStudents((prev) =>
+            existingId ? prev.map((s) => (s.id === existingId ? saved : s)) : [...prev, saved],
+          );
+          syncReligionIfActive(saved);
+          showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${saved.name} بنجاح.`);
+          return saved;
+        } catch (err) {
+          if (!isFirestoreOfflineError(err)) throw err;
+          setCloudOffline(true);
+        }
       }
-    }
-    const localSt: StudentProfile = {
-      id: existingId || generateDocId('st'),
-      ownerId: user?.uid || 'guest',
-      name: input.name,
-      gradeId: input.gradeId,
-      note: input.note,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    setStudents((prev) =>
-      existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
-    );
-    showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
-    return localSt;
+      const localSt: StudentProfile = {
+        id: existingId || generateDocId('st'),
+        ownerId: user?.uid || 'guest',
+        name: input.name,
+        gradeId: input.gradeId,
+        religion: input.religion,
+        note: input.note,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      setStudents((prev) =>
+        existingId ? prev.map((s) => (s.id === existingId ? localSt : s)) : [...prev, localSt],
+      );
+      syncReligionIfActive(localSt);
+      showToast(existingId ? 'تم تحديث بيانات الطالب.' : `تمت إضافة الطالب ${localSt.name} على جهازك.`);
+      return localSt;
     } finally {
       setSaving(false);
     }
@@ -766,8 +835,8 @@ function AlIdrisiApp() {
         <main className="flex-1">
           {activeView === 'home' && (
             <HomeView
-              grades={allGrades}
-              questions={allQuestions}
+              grades={visibleGrades}
+              questions={visibleQuestions}
               masteredCount={masteredCount}
               selectedGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
               activeStudent={activeStudent}
@@ -791,8 +860,8 @@ function AlIdrisiApp() {
 
           {activeView === 'grades' && (
             <GradesView
-              grades={allGrades}
-              questions={allQuestions}
+              grades={visibleGrades}
+              questions={visibleQuestions}
               progressMap={progressMap}
               onSelectGrade={openWorkspaceForGrade}
               onStartGradeExam={(gradeId) => {
@@ -807,10 +876,14 @@ function AlIdrisiApp() {
 
           {activeView === 'exams' && (
             <ExamCenterView
-              grades={allGrades}
-              questions={allQuestions}
+              grades={visibleGrades}
+              questions={visibleQuestions}
               progressMap={progressMap}
               defaultGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
+              religionTrack={displayPrefs.religionTrack}
+              onChangeReligionTrack={(track) =>
+                setDisplayPrefs((prev) => ({ ...prev, religionTrack: track }))
+              }
               activeStudent={activeStudent}
               onOpenStudents={() => setStudentModalOpen(true)}
               onChangeGrade={handleChangeGrade}
@@ -832,8 +905,8 @@ function AlIdrisiApp() {
           {activeView === 'bank' && (
             <StudyWorkspace
               key={workspaceKey}
-              grades={allGrades}
-              questions={allQuestions}
+              grades={visibleGrades}
+              questions={visibleQuestions}
               progressMap={progressMap}
               selectedGradeId={selectedGradeId}
               selectedTerm={selectedTerm}
@@ -868,8 +941,8 @@ function AlIdrisiApp() {
 
           {activeView === 'progress' && (
             <ProgressView
-              grades={allGrades}
-              questions={allQuestions}
+              grades={visibleGrades}
+              questions={visibleQuestions}
               students={students}
               activeStudent={activeStudent}
               allProgressDocs={allProgressDocs}
@@ -968,6 +1041,7 @@ function AlIdrisiApp() {
           grades={allGrades}
           students={students}
           activeStudentId={activeStudentId}
+          defaultReligion={displayPrefs.religionTrack === 'christian' ? 'christian' : 'islam'}
           isParentSignedIn={Boolean(user)}
           saving={saving}
           onClose={() => setStudentModalOpen(false)}

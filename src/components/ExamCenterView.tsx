@@ -53,6 +53,7 @@ import {
   formatUserAnswer,
   isAnswerProvided,
 } from '../lib/answerGrading';
+import type { ReligionTrack } from '../lib/displayPrefs';
 import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
 import type {
   ExamCategory,
@@ -69,6 +70,8 @@ interface ExamCenterViewProps {
   questions: StudyQuestion[];
   progressMap?: Record<string, QuestionProgress>;
   defaultGradeId: string;
+  religionTrack?: ReligionTrack;
+  onChangeReligionTrack?: (track: ReligionTrack) => void;
   activeStudent: StudentProfile | null;
   onOpenStudents: () => void;
   onChangeGrade: (gradeId: string) => void;
@@ -309,6 +312,8 @@ export function ExamCenterView({
   questions,
   progressMap = {},
   defaultGradeId,
+  religionTrack = 'both',
+  onChangeReligionTrack,
   activeStudent,
   onOpenStudents,
   onChangeGrade,
@@ -333,6 +338,29 @@ export function ExamCenterView({
   const [paperViewMode, setPaperViewMode] = useState<PaperViewMode>('paper');
   const [studentNameDraft, setStudentNameDraft] = useState<string>(activeStudent?.name || '');
   const [reportCopied, setReportCopied] = useState<boolean>(false);
+  const [combinedReligion, setCombinedReligion] = useState<'islam' | 'christian'>(
+    religionTrack === 'christian' ? 'christian' : 'islam',
+  );
+  const [pendingCombined, setPendingCombined] = useState<{
+    title: string;
+    onPick: (choice: 'islam' | 'christian') => void;
+  } | null>(null);
+
+  useEffect(() => {
+    if (religionTrack === 'islam' || religionTrack === 'christian') {
+      setCombinedReligion(religionTrack);
+    }
+  }, [religionTrack]);
+
+  const filterForSingleReligion = (items: StudyQuestion[], choice: 'islam' | 'christian') => {
+    const excluded = choice === 'christian' ? 'religion' : 'christian_religion';
+    return items.filter((q) => q.subjectId !== excluded);
+  };
+
+  const handleSelectCombinedReligion = (choice: 'islam' | 'christian') => {
+    setCombinedReligion(choice);
+    onChangeReligionTrack?.(choice);
+  };
 
   useEffect(() => {
     if (activeStudent && phase === 'setup') {
@@ -378,13 +406,25 @@ export function ExamCenterView({
   );
 
   const gradeMidyearPapers = useMemo(
-    () => MIDYEAR_EXAM_PAPERS.filter((p) => p.gradeId === gradeId),
-    [gradeId],
+    () =>
+      MIDYEAR_EXAM_PAPERS.filter((p) => {
+        if (p.gradeId !== gradeId) return false;
+        if (religionTrack === 'islam' && p.subjectId === 'christian_religion') return false;
+        if (religionTrack === 'christian' && p.subjectId === 'religion') return false;
+        return true;
+      }),
+    [gradeId, religionTrack],
   );
 
   const gradeMinistryPapers = useMemo(
-    () => MINISTRY_EXAM_PAPERS.filter((p) => p.gradeId === gradeId),
-    [gradeId],
+    () =>
+      MINISTRY_EXAM_PAPERS.filter((p) => {
+        if (p.gradeId !== gradeId) return false;
+        if (religionTrack === 'islam' && p.subjectId === 'christian_religion') return false;
+        if (religionTrack === 'christian' && p.subjectId === 'religion') return false;
+        return true;
+      }),
+    [gradeId, religionTrack],
   );
 
   const subjectCoverage = useMemo(() => {
@@ -505,12 +545,28 @@ export function ExamCenterView({
 
   useEffect(() => () => stopSpeaking(), []);
 
-  const getPaperQuestions = (paper: ExamPaperDefinition): StudyQuestion[] => {
-    const allForGrade = questions.filter((q) => q.gradeId === paper.gradeId);
+  const getPaperQuestions = (
+    paper: ExamPaperDefinition,
+    overrideReligion?: 'islam' | 'christian',
+  ): StudyQuestion[] => {
+    const rawForGrade = questions.filter((q) => q.gradeId === paper.gradeId);
+    const allForGrade =
+      paper.subjectId === 'all'
+        ? filterForSingleReligion(rawForGrade, overrideReligion || combinedReligion)
+        : rawForGrade;
+    const isPractical = paper.id.includes('-practical-');
+    const practicalMatch = isPractical
+      ? allForGrade.filter(
+          (q) =>
+            (paper.subjectId === 'all' || q.subjectId === paper.subjectId) &&
+            (q.unitTitle?.includes('العملي') || q.unitTitle?.includes('عملي') || q.prompt.includes('عملياً')),
+        )
+      : [];
     const term1Match = allForGrade.filter(
       (q) => q.term === 'term1' && (paper.subjectId === 'all' || q.subjectId === paper.subjectId),
     );
-    const picked = buildBalancedList(term1Match, paper.targetCount, paper.subjectId, true);
+    const sourcePool = practicalMatch.length > 0 ? practicalMatch : term1Match;
+    const picked = buildBalancedList(sourcePool, paper.targetCount, paper.subjectId, true);
     if (picked.length < Math.min(8, paper.targetCount)) {
       const seen = new Set(picked.map((q) => q.id));
       const extras = shuffle(
@@ -527,8 +583,11 @@ export function ExamCenterView({
     return orderAsOfficialPaper(picked);
   };
 
-  const handleStartPaper = (paper: ExamPaperDefinition) => {
-    const items = getPaperQuestions(paper);
+  const launchPaperWithReligion = (
+    paper: ExamPaperDefinition,
+    choice?: 'islam' | 'christian',
+  ) => {
+    const items = getPaperQuestions(paper, choice);
     launchExam(
       items,
       {
@@ -546,8 +605,28 @@ export function ExamCenterView({
     );
   };
 
-  const getMonthlyQuestions = (bp: MonthlyExamDefinition): StudyQuestion[] => {
-    const allForGrade = questions.filter((q) => q.gradeId === gradeId);
+  const handleStartPaper = (paper: ExamPaperDefinition) => {
+    if (paper.subjectId === 'all' && religionTrack === 'both') {
+      setPendingCombined({
+        title: paper.title,
+        onPick: (choice) => {
+          handleSelectCombinedReligion(choice);
+          launchPaperWithReligion(paper, choice);
+        },
+      });
+      return;
+    }
+    launchPaperWithReligion(paper);
+  };
+
+  const getMonthlyQuestions = (
+    bp: MonthlyExamDefinition,
+    overrideReligion?: 'islam' | 'christian',
+  ): StudyQuestion[] => {
+    const allForGrade = filterForSingleReligion(
+      questions.filter((q) => q.gradeId === gradeId),
+      overrideReligion || combinedReligion,
+    );
     const termMatch = allForGrade.filter((q) => q.term === bp.term);
     const picked = buildBalancedList(termMatch, bp.targetCount, 'all', true);
     if (picked.length < Math.min(6, bp.targetCount)) {
@@ -561,8 +640,11 @@ export function ExamCenterView({
     return orderAsOfficialPaper(picked);
   };
 
-  const handleStartMonthly = (bp: MonthlyExamDefinition) => {
-    const items = getMonthlyQuestions(bp);
+  const launchMonthlyWithReligion = (
+    bp: MonthlyExamDefinition,
+    choice?: 'islam' | 'christian',
+  ) => {
+    const items = getMonthlyQuestions(bp, choice);
     launchExam(
       items,
       {
@@ -580,10 +662,28 @@ export function ExamCenterView({
     );
   };
 
-  const handleStartFromCustom = () => {
-    if (pool.length === 0) return;
-    const target = Math.min(desiredCount, pool.length);
-    const items = buildBalancedList(pool, target, subjectScope, questionMix === 'full_paper');
+  const handleStartMonthly = (bp: MonthlyExamDefinition) => {
+    if (religionTrack === 'both') {
+      setPendingCombined({
+        title: `${bp.monthLabel} — ${activeGrade?.shortName || ''}`,
+        onPick: (choice) => {
+          handleSelectCombinedReligion(choice);
+          launchMonthlyWithReligion(bp, choice);
+        },
+      });
+      return;
+    }
+    launchMonthlyWithReligion(bp);
+  };
+
+  const launchCustomWithReligion = (choice?: 'islam' | 'christian') => {
+    const activePool =
+      subjectScope === 'all'
+        ? filterForSingleReligion(pool, choice || combinedReligion)
+        : pool;
+    if (activePool.length === 0) return;
+    const target = Math.min(desiredCount, activePool.length);
+    const items = buildBalancedList(activePool, target, subjectScope, questionMix === 'full_paper');
     const subLabel =
       subjectScope === 'all' ? 'شامل لجميع المواد' : SUBJECT_MAP[subjectScope]?.name || subjectScope;
     launchExam(
@@ -601,6 +701,21 @@ export function ExamCenterView({
       gradingMode,
       'paper',
     );
+  };
+
+  const handleStartFromCustom = () => {
+    if (pool.length === 0) return;
+    if (subjectScope === 'all' && religionTrack === 'both') {
+      setPendingCombined({
+        title: `امتحان شامل لجميع المواد — ${activeGrade?.shortName || ''}`,
+        onPick: (choice) => {
+          handleSelectCombinedReligion(choice);
+          launchCustomWithReligion(choice);
+        },
+      });
+      return;
+    }
+    launchCustomWithReligion();
   };
 
   const handleSelectAnswer = (q: StudyQuestion, val: ExamAnswerValue) => {
@@ -1136,6 +1251,100 @@ export function ExamCenterView({
             )}
           </div>
         </div>
+
+        {pendingCombined && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="combined-religion-title"
+            className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setPendingCombined(null)}
+          >
+            <div
+              className="bg-surface border border-border-hairline rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-1">
+                <h3 id="combined-religion-title" className="font-display text-lg font-extrabold text-ink">
+                  اختر مادة التربية الدينية للامتحان المجمّع
+                </h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  {pendingCombined.title} — سيتم عرض أسئلة المادة التي تختارها فقط ولن تظهر المادة الأخرى داخل الورقة.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const run = pendingCombined.onPick;
+                    setPendingCombined(null);
+                    run('islam');
+                  }}
+                  className="px-4 py-3.5 rounded-xl bg-[#0F766E] text-white font-bold text-sm hover:opacity-95 transition-opacity cursor-pointer"
+                >
+                  التربية الدينية الإسلامية
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const run = pendingCombined.onPick;
+                    setPendingCombined(null);
+                    run('christian');
+                  }}
+                  className="px-4 py-3.5 rounded-xl bg-[#4F46E5] text-white font-bold text-sm hover:opacity-95 transition-opacity cursor-pointer"
+                >
+                  التربية الدينية المسيحية
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingCombined(null)}
+                className="w-full py-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(setupTab === 'midyear' || setupTab === 'monthly' || setupTab === 'custom') && (
+          <div className="bg-surface border border-border-hairline rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-ink">
+              التربية الدينية في الامتحانات المجمّعة:
+              <span className="text-ink-muted font-normal mr-1">
+                (لا تظهر المادة الأخرى داخل نفس الورقة)
+              </span>
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectCombinedReligion('islam')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  combinedReligion === 'islam' && religionTrack !== 'both'
+                    ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                    : combinedReligion === 'islam'
+                      ? 'bg-[#0F766E]/10 text-[#0F766E] border-[#0F766E]/40'
+                      : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                }`}
+              >
+                إسلامي فقط
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectCombinedReligion('christian')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  combinedReligion === 'christian' && religionTrack !== 'both'
+                    ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
+                    : combinedReligion === 'christian'
+                      ? 'bg-[#4F46E5]/10 text-[#4F46E5] border-[#4F46E5]/40'
+                      : 'bg-canvas border-border-hairline text-ink-muted hover:text-ink'
+                }`}
+              >
+                مسيحي فقط
+              </button>
+            </div>
+          </div>
+        )}
 
         {setupTab === 'midyear' ? (
           <div className="space-y-6">

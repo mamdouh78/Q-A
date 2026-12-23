@@ -1,11 +1,13 @@
 export type DeviceFitMode = 'auto' | 'mobile' | 'desktop';
 export type ReadingTheme = 'light' | 'warm' | 'dark';
 export type FontScale = 'normal' | 'large' | 'xlarge';
+export type ReligionTrack = 'both' | 'islam' | 'christian';
 
 export interface DisplayPrefs {
   deviceFit: DeviceFitMode;
   theme: ReadingTheme;
   fontScale: FontScale;
+  religionTrack: ReligionTrack;
 }
 
 const STORAGE_KEY = 'alidrisi_display_prefs_v1';
@@ -14,6 +16,7 @@ export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
   deviceFit: 'auto',
   theme: 'light',
   fontScale: 'normal',
+  religionTrack: 'both',
 };
 
 export function loadDisplayPrefs(): DisplayPrefs {
@@ -27,7 +30,11 @@ export function loadDisplayPrefs(): DisplayPrefs {
       parsed.theme === 'warm' || parsed.theme === 'dark' ? parsed.theme : 'light';
     const fontScale: FontScale =
       parsed.fontScale === 'large' || parsed.fontScale === 'xlarge' ? parsed.fontScale : 'normal';
-    return { deviceFit, theme, fontScale };
+    const religionTrack: ReligionTrack =
+      parsed.religionTrack === 'islam' || parsed.religionTrack === 'christian'
+        ? parsed.religionTrack
+        : 'both';
+    return { deviceFit, theme, fontScale, religionTrack };
   } catch {
     return { ...DEFAULT_DISPLAY_PREFS };
   }
@@ -47,4 +54,5 @@ export function applyDisplayPrefs(prefs: DisplayPrefs): void {
   root.dataset.deviceFit = prefs.deviceFit;
   root.dataset.readingTheme = prefs.theme;
   root.dataset.fontScale = prefs.fontScale;
+  root.dataset.religionTrack = prefs.religionTrack;
 }

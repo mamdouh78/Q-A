@@ -65,6 +65,11 @@
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "religion": {
+          "type": "string",
+          "enum": ["islam", "christian"],
+          "description": "Student religious education subject track (Islamic or Christian)."
+        },
         "note": {
           "type": "string",
           "maxLength": 120
