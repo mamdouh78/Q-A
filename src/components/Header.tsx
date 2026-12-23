@@ -99,22 +99,32 @@ export function Header({
     <>
       <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-border-hairline no-print">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
-          {/* Zone 1: Brand logo & wordmark */}
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className="inline-flex items-center gap-2 font-display text-base sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <img
-              src="/pwa-192x192.png"
-              alt="شعار سؤال وجواب - الإدريسي"
-              width={32}
-              height={32}
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 shadow-xs"
-            />
-            <span>سؤال وجواب - الإدريسي</span>
-          </button>
+          {/* Zone 1: Brand logo (opens About & updates) + wordmark (goes Home) */}
+          <div className="inline-flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              aria-label="عن التطبيق والمطور والتحديثات"
+              title="عن البرنامج ومعلومات المطور والتحديثات"
+              className="rounded-lg p-0.5 hover:ring-2 hover:ring-accent/35 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 focus:outline-none focus:ring-2 focus:ring-accent"
+            >
+              <img
+                src="/pwa-192x192.png"
+                alt="أيقونة سؤال وجواب - الإدريسي"
+                width={32}
+                height={32}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover block shadow-xs"
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="font-display text-base sm:text-xl font-extrabold tracking-tight text-[#15489E] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              سؤال وجواب - الإدريسي
+            </button>
+          </div>
 
           {/* Zone 2: Desktop Nav (hidden in forced mobile mode) */}
           {!forceMobile && (

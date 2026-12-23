@@ -41,11 +41,28 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
-      - name: Prepare Electron wrapper, offline server & auto-updater
+      - name: Prepare Electron wrapper, offline server & in-app auto-updater
         shell: bash
         run: |
+          cat > electron-preload.cjs <<'EOF'
+          const { contextBridge, ipcRenderer } = require('electron');
+
+          contextBridge.exposeInMainWorld('alidrisiUpdater', {
+            isElectron: true,
+            getVersion: () => ipcRenderer.invoke('updater:get-version'),
+            checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+            downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+            installUpdate: () => ipcRenderer.invoke('updater:install'),
+            onEvent: (cb) => {
+              const listener = (_event, payload) => cb(payload);
+              ipcRenderer.on('updater:event', listener);
+              return () => ipcRenderer.removeListener('updater:event', listener);
+            },
+          });
+          EOF
+
           cat > electron-main.cjs <<'EOF'
-          const { app, BrowserWindow, dialog } = require('electron');
+          const { app, BrowserWindow, ipcMain } = require('electron');
           const http = require('http');
           const fs = require('fs');
           const path = require('path');
@@ -85,30 +102,89 @@ jobs:
             });
           }
 
-          function setupAutoUpdater(win) {
+          let mainWindow = null;
+          let autoUpdaterRef = null;
+
+          function sendUpdaterEvent(payload) {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('updater:event', payload);
+            }
+          }
+
+          function setupAutoUpdater() {
+            ipcMain.handle('updater:get-version', () => app.getVersion());
+
+            ipcMain.handle('updater:check', async () => {
+              if (!autoUpdaterRef) return { ok: false, reason: 'not-packaged' };
+              try {
+                await autoUpdaterRef.checkForUpdates();
+                return { ok: true };
+              } catch (err) {
+                return { ok: false, reason: String(err?.message || err) };
+              }
+            });
+
+            ipcMain.handle('updater:download', async () => {
+              if (!autoUpdaterRef) return { ok: false, reason: 'not-packaged' };
+              try {
+                await autoUpdaterRef.downloadUpdate();
+                return { ok: true };
+              } catch (err) {
+                return { ok: false, reason: String(err?.message || err) };
+              }
+            });
+
+            ipcMain.handle('updater:install', () => {
+              if (autoUpdaterRef) {
+                autoUpdaterRef.quitAndInstall(false, true);
+              }
+              return { ok: true };
+            });
+
             if (!app.isPackaged) return;
             try {
               const { autoUpdater } = require('electron-updater');
+              autoUpdaterRef = autoUpdater;
               autoUpdater.autoDownload = true;
               autoUpdater.autoInstallOnAppQuit = true;
-              autoUpdater.on('update-downloaded', async (info) => {
-                const res = await dialog.showMessageBox(win, {
-                  type: 'info',
-                  title: 'تم تحميل التحديث تلقائياً',
-                  message: `التحديث الجديد (${info?.version || ''}) جاهز للتثبيت.`,
-                  detail: 'سيُثبّت تلقائياً عند إغلاق البرنامج، أو يمكنك التثبيت الآن مع الحفاظ على جميع بيانات الطلاب.',
-                  buttons: ['تثبيت وإعادة التشغيل الآن', 'تثبيت عند الإغلاق'],
-                  defaultId: 0,
-                  cancelId: 1,
-                });
-                if (res.response === 0) {
-                  autoUpdater.quitAndInstall();
-                }
+
+              autoUpdater.on('checking-for-update', () => {
+                sendUpdaterEvent({ type: 'checking' });
               });
-              autoUpdater.on('error', () => {});
+              autoUpdater.on('update-available', (info) => {
+                sendUpdaterEvent({
+                  type: 'available',
+                  version: info?.version || null,
+                  releaseNotes: typeof info?.releaseNotes === 'string' ? info.releaseNotes : null,
+                });
+              });
+              autoUpdater.on('update-not-available', () => {
+                sendUpdaterEvent({ type: 'not-available' });
+              });
+              autoUpdater.on('download-progress', (progress) => {
+                sendUpdaterEvent({
+                  type: 'progress',
+                  percent: Math.round(Number(progress?.percent || 0)),
+                  transferred: Number(progress?.transferred || 0),
+                  total: Number(progress?.total || 0),
+                });
+              });
+              autoUpdater.on('update-downloaded', (info) => {
+                sendUpdaterEvent({
+                  type: 'downloaded',
+                  version: info?.version || null,
+                });
+              });
+              autoUpdater.on('error', (err) => {
+                sendUpdaterEvent({
+                  type: 'error',
+                  message: String(err?.message || 'تعذّر إكمال التحديث'),
+                });
+              });
+
               setTimeout(() => {
                 autoUpdater.checkForUpdates().catch(() => {});
-              }, 4000);
+              }, 3500);
             } catch {
               // ignore updater errors when offline or no release published yet
             }
@@ -118,7 +194,7 @@ jobs:
           app.whenReady().then(async () => {
             const started = await startStaticServer();
             staticServer = started.server;
-            const win = new BrowserWindow({
+            mainWindow = new BrowserWindow({
               width: 1280,
               height: 820,
               minWidth: 900,
@@ -129,10 +205,11 @@ jobs:
               webPreferences: {
                 contextIsolation: true,
                 nodeIntegration: false,
+                preload: path.join(__dirname, 'electron-preload.cjs'),
               },
             });
-            win.loadURL(started.url);
-            setupAutoUpdater(win);
+            mainWindow.loadURL(started.url);
+            setupAutoUpdater();
           });
 
           app.on('window-all-closed', () => {
@@ -151,6 +228,7 @@ jobs:
             "files": [
               "dist/**/*",
               "electron-main.cjs",
+              "electron-preload.cjs",
               "package.json"
             ],
             "extraMetadata": {

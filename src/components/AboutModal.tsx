@@ -127,74 +127,105 @@ export function AboutModal({ open, update, onClose }: AboutModalProps) {
             )}
             {update.status === 'error' && (
               <p className="text-xs font-semibold text-danger">
-                تعذّر التحقق من التحديثات حالياً.
+                {update.errorMessage || 'تعذّر التحقق من التحديثات حالياً.'}
               </p>
             )}
-            {update.status === 'update_found' && (
+            {update.permissionRequired && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-semibold text-gold leading-relaxed">
+                  اسمح للتطبيق بخيار «تثبيت التطبيقات غير المعروفة»، ثم اضغط الزر بالأسفل لإكمال التثبيت داخل التطبيق مباشرة.
+                </p>
+                <button
+                  type="button"
+                  onClick={update.installDownloadedUpdate}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent-hover cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  تثبيت التحديث الآن
+                </button>
+              </div>
+            )}
+            {update.downloading && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs font-semibold text-accent">
+                  <span>جارٍ تنزيل التحديث داخل التطبيق...</span>
+                  <span className="tabular-nums">{update.downloadPercent}%</span>
+                </div>
+                <div className="w-full h-2 bg-surface rounded-full overflow-hidden border border-accent/20">
+                  <div
+                    className="h-full bg-accent rounded-full transition-all duration-200"
+                    style={{ width: `${Math.max(4, update.downloadPercent)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            {(update.status === 'update_found' || update.downloadedReady) && !update.downloading && (
               <div className="space-y-2 pt-1">
                 <p className="text-xs font-bold text-ink">
-                  يتوفر تحديث جديد
-                  {update.latestVersion ? ` (v${update.latestVersion})` : ''} — يتم التحديث مع الحفاظ على جميع بيانات الأبناء والنتائج.
+                  {update.downloadedReady
+                    ? 'تم تنزيل التحديث وجاهز للتثبيت'
+                    : 'يتوفر تحديث جديد'}
+                  {update.latestVersion ? ` (v${update.latestVersion})` : ''} — يتم التحديث داخل التطبيق مع الحفاظ على جميع بيانات الأبناء والنتائج.
                 </p>
                 {update.releaseNotes && (
                   <p className="text-xs text-ink-muted leading-relaxed">{update.releaseNotes}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  {update.swUpdateReady && (
-                    <button
-                      type="button"
-                      onClick={update.applySwUpdate}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-success text-white text-xs font-semibold cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                      تطبيق التحديث الآن
-                    </button>
-                  )}
-                  <a
-                    href={update.directDownloadUrl}
-                    rel="noopener noreferrer"
-                    download
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#15489E] text-white text-xs font-semibold"
+                  <button
+                    type="button"
+                    onClick={
+                      update.downloadedReady ? update.installDownloadedUpdate : update.startInAppUpdate
+                    }
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold cursor-pointer ${
+                      update.downloadedReady
+                        ? 'bg-success hover:opacity-95'
+                        : 'bg-[#15489E] hover:bg-[#103982]'
+                    }`}
                   >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    تحميل مباشر للتحديث
-                  </a>
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    {update.downloadedReady ? 'تثبيت وإعادة التشغيل الآن' : 'تحديث الآن داخل التطبيق'}
+                  </button>
                 </div>
               </div>
             )}
 
-            <div className="border-t border-accent/15 pt-3 space-y-2">
-              <p className="text-[11px] font-bold text-ink-muted">الروابط الثابتة لتحميل أحدث إصدار مباشرة</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <details className="border-t border-accent/15 pt-3 group">
+              <summary className="text-[11px] font-bold text-ink-muted cursor-pointer hover:text-accent list-none flex items-center justify-between">
+                <span>تثبيت التطبيق لأول مرة على جهاز جديد</span>
+                <span className="text-[10px]">عرض الروابط</span>
+              </summary>
+              <div className="space-y-2 pt-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <a
+                    href={update.apkDownloadUrl}
+                    rel="noopener noreferrer"
+                    download
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface border border-border-hairline text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    نسخة الأندرويد (APK)
+                  </a>
+                  <a
+                    href={update.exeDownloadUrl}
+                    rel="noopener noreferrer"
+                    download
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface border border-border-hairline text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    نسخة الكمبيوتر (EXE)
+                  </a>
+                </div>
                 <a
-                  href={update.apkDownloadUrl}
+                  href={GITHUB_RELEASES_URL}
+                  target="_blank"
                   rel="noopener noreferrer"
-                  download
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface border border-border-hairline text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-accent transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  تحميل للأندرويد (APK ثابت)
-                </a>
-                <a
-                  href={update.exeDownloadUrl}
-                  rel="noopener noreferrer"
-                  download
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface border border-border-hairline text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  تحميل للكمبيوتر (EXE ثابت)
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  أرشيف الإصدارات على GitHub
                 </a>
               </div>
-              <a
-                href={GITHUB_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-accent transition-colors"
-              >
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                أرشيف الإصدارات على GitHub
-              </a>
-            </div>
+            </details>
           </div>
 
           {/* Developer Card */}

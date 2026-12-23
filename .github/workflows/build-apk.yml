@@ -120,6 +120,280 @@ jobs:
           "
           cat android/app/src/main/res/values-ar/strings.xml
 
+      - name: Add native Android in-app APK updater plugin
+        run: |
+          JAVA_DIR="android/app/src/main/java/com/alidrisi/qa"
+          mkdir -p "$JAVA_DIR" android/app/src/main/res/xml
+
+          cat > "$JAVA_DIR/InAppUpdaterPlugin.java" <<'EOF'
+          package com.alidrisi.qa;
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+
+          @CapacitorPlugin(name = "InAppUpdater")
+          public class InAppUpdaterPlugin extends Plugin {
+              private final ExecutorService executor = Executors.newSingleThreadExecutor();
+              private volatile boolean cancelled = false;
+
+              private File getApkFile() {
+                  File dir = new File(getContext().getCacheDir(), "updates");
+                  if (!dir.exists()) {
+                      dir.mkdirs();
+                  }
+                  return new File(dir, "AlIdrisi-QA-Update.apk");
+              }
+
+              private boolean isAllowedUrl(String rawUrl) {
+                  if (rawUrl == null) return false;
+                  return rawUrl.startsWith("https://github.com/mamdouh78/Q-A/")
+                      || rawUrl.startsWith("https://objects.githubusercontent.com/")
+                      || rawUrl.startsWith("https://release-assets.githubusercontent.com/");
+              }
+
+              private void launchInstaller(File apkFile, PluginCall call) {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      if (!getContext().getPackageManager().canRequestPackageInstalls()) {
+                          JSObject res = new JSObject();
+                          res.put("status", "permission_required");
+                          try {
+                              Intent permIntent = new Intent(
+                                  Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                  Uri.parse("package:" + getContext().getPackageName())
+                              );
+                              permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              getContext().startActivity(permIntent);
+                          } catch (Exception ignored) {
+                          }
+                          JSObject evt = new JSObject();
+                          evt.put("type", "permission_required");
+                          notifyListeners("updateProgress", evt);
+                          call.resolve(res);
+                          return;
+                      }
+                  }
+
+                  try {
+                      Uri uri = FileProvider.getUriForFile(
+                          getContext(),
+                          getContext().getPackageName() + ".fileprovider",
+                          apkFile
+                      );
+                      Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                      installIntent.setDataAndType(uri, "application/vnd.android.package-archive");
+                      installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(installIntent);
+
+                      JSObject evt = new JSObject();
+                      evt.put("type", "installer_opened");
+                      notifyListeners("updateProgress", evt);
+
+                      JSObject res = new JSObject();
+                      res.put("status", "installer_opened");
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("تعذّر فتح مثبّت التحديث: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void isAvailable(PluginCall call) {
+                  JSObject res = new JSObject();
+                  res.put("available", true);
+                  call.resolve(res);
+              }
+
+              @PluginMethod
+              public void cancelDownload(PluginCall call) {
+                  cancelled = true;
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void installDownloaded(PluginCall call) {
+                  File apk = getApkFile();
+                  if (!apk.exists() || apk.length() < 100000) {
+                      call.reject("ملف التحديث غير موجود بعد.");
+                      return;
+                  }
+                  launchInstaller(apk, call);
+              }
+
+              @PluginMethod
+              public void downloadAndInstall(PluginCall call) {
+                  String rawUrl = call.getString("url", "");
+                  if (!isAllowedUrl(rawUrl)) {
+                      call.reject("رابط التحديث غير مسموح به.");
+                      return;
+                  }
+                  cancelled = false;
+                  executor.execute(() -> {
+                      HttpURLConnection conn = null;
+                      InputStream in = null;
+                      FileOutputStream out = null;
+                      File apkFile = getApkFile();
+                      try {
+                          String currentUrl = rawUrl;
+                          int redirects = 0;
+                          while (redirects < 6) {
+                              if (!isAllowedUrl(currentUrl)) {
+                                  call.reject("تم حظر إعادة توجيه غير آمنة.");
+                                  return;
+                              }
+                              URL url = new URL(currentUrl);
+                              conn = (HttpURLConnection) url.openConnection();
+                              conn.setInstanceFollowRedirects(false);
+                              conn.setConnectTimeout(15000);
+                              conn.setReadTimeout(30000);
+                              conn.setRequestProperty("User-Agent", "AlIdrisi-QA-Android");
+                              int code = conn.getResponseCode();
+                              if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                                  || code == HttpURLConnection.HTTP_MOVED_PERM
+                                  || code == HttpURLConnection.HTTP_SEE_OTHER
+                                  || code == 307
+                                  || code == 308) {
+                                  String loc = conn.getHeaderField("Location");
+                                  conn.disconnect();
+                                  if (loc == null || loc.isEmpty()) {
+                                      throw new Exception("Redirect without Location header");
+                                  }
+                                  currentUrl = loc;
+                                  redirects++;
+                                  continue;
+                              }
+                              if (code < 200 || code >= 300) {
+                                  throw new Exception("HTTP " + code);
+                              }
+                              break;
+                          }
+
+                          long total = conn.getContentLengthLong();
+                          in = conn.getInputStream();
+                          if (apkFile.exists()) {
+                              apkFile.delete();
+                          }
+                          out = new FileOutputStream(apkFile);
+                          byte[] buffer = new byte[16384];
+                          long downloaded = 0;
+                          int lastPercent = -1;
+                          int read;
+
+                          while ((read = in.read(buffer)) != -1) {
+                              if (cancelled) {
+                                  out.close();
+                                  apkFile.delete();
+                                  JSObject evt = new JSObject();
+                                  evt.put("type", "cancelled");
+                                  notifyListeners("updateProgress", evt);
+                                  JSObject res = new JSObject();
+                                  res.put("status", "cancelled");
+                                  call.resolve(res);
+                                  return;
+                              }
+                              out.write(buffer, 0, read);
+                              downloaded += read;
+                              int percent = total > 0 ? (int) Math.min(100, (downloaded * 100L) / total) : 0;
+                              if (percent != lastPercent && (percent % 2 == 0 || percent == 100)) {
+                                  lastPercent = percent;
+                                  JSObject evt = new JSObject();
+                                  evt.put("type", "progress");
+                                  evt.put("percent", percent);
+                                  evt.put("downloaded", downloaded);
+                                  evt.put("total", total);
+                                  notifyListeners("updateProgress", evt);
+                              }
+                          }
+                          out.flush();
+                          out.close();
+                          out = null;
+
+                          JSObject doneEvt = new JSObject();
+                          doneEvt.put("type", "downloaded");
+                          doneEvt.put("percent", 100);
+                          notifyListeners("updateProgress", doneEvt);
+
+                          launchInstaller(apkFile, call);
+                      } catch (Exception e) {
+                          if (apkFile.exists()) {
+                              apkFile.delete();
+                          }
+                          JSObject errEvt = new JSObject();
+                          errEvt.put("type", "error");
+                          errEvt.put("message", e.getMessage());
+                          notifyListeners("updateProgress", errEvt);
+                          call.reject("تعذّر تحميل التحديث داخل التطبيق: " + e.getMessage());
+                      } finally {
+                          try { if (in != null) in.close(); } catch (Exception ignored) {}
+                          try { if (out != null) out.close(); } catch (Exception ignored) {}
+                          if (conn != null) conn.disconnect();
+                      }
+                  });
+              }
+          }
+          EOF
+
+          cat > "$JAVA_DIR/MainActivity.java" <<'EOF'
+          package com.alidrisi.qa;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(InAppUpdaterPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          EOF
+
+          node -e "
+            const fs = require('fs');
+            const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+            let xml = fs.readFileSync(manifestPath, 'utf8');
+            if (!xml.includes('REQUEST_INSTALL_PACKAGES')) {
+              xml = xml.replace(
+                '</manifest>',
+                '    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n</manifest>'
+              );
+            }
+            if (!xml.includes('android.permission.INTERNET')) {
+              xml = xml.replace(
+                '</manifest>',
+                '    <uses-permission android:name=\"android.permission.INTERNET\" />\n</manifest>'
+              );
+            }
+            fs.writeFileSync(manifestPath, xml, 'utf8');
+
+            const fpPath = 'android/app/src/main/res/xml/file_paths.xml';
+            let fp = fs.existsSync(fpPath)
+              ? fs.readFileSync(fpPath, 'utf8')
+              : '<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<paths xmlns:android=\"http://schemas.android.com/apk/res/android\">\n</paths>\n';
+            if (!fp.includes('alidrisi_updates')) {
+              fp = fp.replace(
+                '</paths>',
+                '    <cache-path name=\"alidrisi_updates\" path=\"updates/\" />\n</paths>'
+              );
+            }
+            fs.writeFileSync(fpPath, fp, 'utf8');
+          "
+
+
       - name: Apply custom blue app icon
         run: |
           if ! command -v convert >/dev/null 2>&1; then
