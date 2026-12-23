@@ -11,6 +11,13 @@ import {
 import { useMemo, useState } from 'react';
 import { SUBJECT_MAP, toArabicDigits } from '../data/grades';
 import { recordLabCompletion } from '../lib/achievements';
+import {
+  getRotationScopeKey,
+  markQuestionsSeen,
+  orderFreshFirst,
+  shuffleArray,
+  shuffleQuestionOptions,
+} from '../lib/questionRotation';
 import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
 import type { GradeDefinition, StudyQuestion } from '../types';
 import { speakText } from './InteractiveExamLab';
@@ -19,20 +26,14 @@ interface KnowledgeLadderPanelProps {
   grades: GradeDefinition[];
   questions: StudyQuestion[];
   gradeId: string;
+  studentId?: string;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
 }
 
 const STEP_POINTS = [50, 100, 150, 200, 300, 450, 600, 800, 1000, 1500];
 const SAFE_CHECKPOINT_IDX = 4; // Step 5 (300 pts) is safe checkpoint
 
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
+const shuffle = shuffleArray;
 
 type LadderPhase = 'intro' | 'playing' | 'won' | 'lost';
 
@@ -40,6 +41,7 @@ export function KnowledgeLadderPanel({
   grades,
   questions,
   gradeId,
+  studentId,
   onRecordAnswer,
 }: KnowledgeLadderPanelProps) {
   const [phase, setPhase] = useState<LadderPhase>('intro');
@@ -81,16 +83,17 @@ export function KnowledgeLadderPanel({
 
   const startLadder = () => {
     if (mcqPool.length === 0) return;
-    // Order progressively: easy -> medium -> hard
-    const easy = shuffle(mcqPool.filter((q) => q.difficulty === 'easy'));
-    const medium = shuffle(mcqPool.filter((q) => q.difficulty === 'medium'));
-    const hard = shuffle(mcqPool.filter((q) => q.difficulty === 'hard'));
+    const rotationKey = getRotationScopeKey(studentId, `ladder-${gradeId}-${subjectScope}`);
+    // Order progressively: easy -> medium -> hard, always prioritizing unseen questions first
+    const easy = orderFreshFirst(mcqPool.filter((q) => q.difficulty === 'easy'), rotationKey);
+    const medium = orderFreshFirst(mcqPool.filter((q) => q.difficulty === 'medium'), rotationKey);
+    const hard = orderFreshFirst(mcqPool.filter((q) => q.difficulty === 'hard'), rotationKey);
     const totalSteps = Math.min(10, mcqPool.length);
     const ordered = [...easy.slice(0, 4), ...medium.slice(0, 4), ...hard.slice(0, 4)];
     const picked: StudyQuestion[] = ordered.slice(0, totalSteps);
     if (picked.length < totalSteps) {
       const seen = new Set(picked.map((x) => x.id));
-      for (const extra of shuffle(mcqPool)) {
+      for (const extra of orderFreshFirst(mcqPool, rotationKey)) {
         if (picked.length >= totalSteps) break;
         if (!seen.has(extra.id)) {
           picked.push(extra);
@@ -98,7 +101,11 @@ export function KnowledgeLadderPanel({
         }
       }
     }
-    setLadderQs(picked);
+    markQuestionsSeen(
+      picked.map((x) => x.id),
+      rotationKey,
+    );
+    setLadderQs(picked.map((q) => shuffleQuestionOptions(q)));
     setStepIdx(0);
     setRemovedOptions([]);
     setUsedFifty(false);

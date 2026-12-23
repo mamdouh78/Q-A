@@ -20,6 +20,13 @@ import {
   recordLabCompletion,
 } from '../lib/achievements';
 import {
+  getFreshnessStats,
+  getRotationScopeKey,
+  pickFreshQuestions,
+  resetSeenHistory,
+  shuffleQuestionOptions,
+} from '../lib/questionRotation';
+import {
   isSoundMuted,
   playCelebrationSound,
   playCorrectSound,
@@ -54,15 +61,6 @@ interface SpeedChallengePanelProps {
 
 type ChallengePhase = 'ready' | 'running' | 'done';
 
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 function formatTimer(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);
@@ -93,6 +91,7 @@ export function SpeedChallengePanel({
   const [bestStreak, setBestStreak] = useState<number>(0);
   const [pickedState, setPickedState] = useState<{ val: number | boolean; ok: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [freshnessRev, setFreshnessRev] = useState(0);
 
   const finishRef = useRef<(finalCorrect: number, finalTotal: number) => void>(() => {});
   const advanceTimerRef = useRef<number | null>(null);
@@ -176,9 +175,23 @@ export function SpeedChallengePanel({
     setSoundMuted(next);
   };
 
+  const rotationKey = useMemo(
+    () => getRotationScopeKey(activeStudent?.id, `speed-${gradeId}-${subjectScope}`),
+    [activeStudent?.id, gradeId, subjectScope],
+  );
+
+  const freshness = useMemo(
+    () => getFreshnessStats(eligiblePool, rotationKey),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [eligiblePool, rotationKey, freshnessRev],
+  );
+
   const startChallenge = () => {
     if (eligiblePool.length === 0) return;
-    const picked = shuffle(eligiblePool).slice(0, Math.min(targetCount, eligiblePool.length));
+    const picked = pickFreshQuestions(eligiblePool, targetCount, rotationKey, true).map((q) =>
+      shuffleQuestionOptions(q),
+    );
+    setFreshnessRev((n) => n + 1);
     setItems(picked);
     setIdx(0);
     setSecondsLeft(durationSec);
@@ -309,9 +322,25 @@ export function SpeedChallengePanel({
         </div>
 
         <div className="pt-3 border-t border-border-hairline flex flex-wrap items-center justify-between gap-4">
-          <p className="text-xs text-ink-muted tabular-nums">
-            متاح للتحدي: <strong className="text-ink">{toArabicDigits(eligiblePool.length)}</strong> سؤال سريع
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted tabular-nums">
+            <span>
+              متاح: <strong className="text-ink">{toArabicDigits(eligiblePool.length)}</strong> · جديد لم يظهر:{' '}
+              <strong className="text-accent">{toArabicDigits(freshness.unseen)}</strong>
+            </span>
+            {freshness.seen > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetSeenHistory(rotationKey);
+                  setFreshnessRev((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-hairline bg-canvas text-[11px] font-semibold text-ink-muted hover:text-ink hover:border-accent cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                تصفير
+              </button>
+            )}
+          </div>
           <button
             type="button"
             disabled={eligiblePool.length === 0}

@@ -1,6 +1,14 @@
 import { ArrowLeft, CheckCircle2, Play, RotateCcw, Trophy, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SUBJECT_MAP, TERM_LABELS, TYPE_LABELS, toArabicDigits } from '../data/grades';
+import {
+  getFreshnessStats,
+  getRotationScopeKey,
+  pickFreshQuestions,
+  resetSeenHistory,
+  shuffleArray,
+  shuffleQuestionOptions,
+} from '../lib/questionRotation';
 import type { StudyQuestion } from '../types';
 
 interface QuizModeProps {
@@ -17,15 +25,6 @@ interface AnswerRecord {
   userAnswerText: string;
 }
 
-function shuffleArray<T>(items: T[]): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModeProps) {
   const [phase, setPhase] = useState<QuizPhase>('setup');
   const [desiredCount, setDesiredCount] = useState<number>(Math.min(10, questions.length));
@@ -36,6 +35,18 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
   const [submitted, setSubmitted] = useState(false);
   const [isCurrentCorrect, setIsCurrentCorrect] = useState<boolean>(false);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
+  const [freshnessRev, setFreshnessRev] = useState(0);
+
+  const rotationKey = useMemo(
+    () => getRotationScopeKey(null, `quiz-${questions[0]?.gradeId || 'all'}-${questions[0]?.subjectId || 'all'}`),
+    [questions],
+  );
+
+  const freshness = useMemo(
+    () => getFreshnessStats(questions, rotationKey),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [questions, rotationKey, freshnessRev],
+  );
 
   const availableCounts = useMemo(() => {
     const opts: number[] = [];
@@ -58,7 +69,11 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
 
   const handleStartNew = () => {
     const count = Math.min(desiredCount, questions.length);
-    startQuiz(shuffleArray(questions).slice(0, count));
+    const fresh = pickFreshQuestions(questions, count, rotationKey, true).map((q) =>
+      shuffleQuestionOptions(q),
+    );
+    setFreshnessRev((n) => n + 1);
+    startQuiz(fresh);
   };
 
   const handleRetryWrong = () => {
@@ -129,9 +144,22 @@ export function QuizMode({ questions, onRecordAnswer, onFinishQuiz }: QuizModePr
         <div className="space-y-2">
           <h2 className="font-display text-2xl font-bold text-ink">اختبار تفاعلي سريع</h2>
           <p className="text-sm sm:text-base text-ink-muted leading-relaxed">
-            سيتم سحب الأسئلة عشوائياً من الفلاتر المختارة حالياً ({toArabicDigits(questions.length)} سؤال متاح)
-            مع تصحيح فوري وشرح لكل إجابة.
+            سيتم سحب أسئلة جديدة غير مكررة أولاً ({toArabicDigits(freshness.unseen)} جديد من أصل{' '}
+            {toArabicDigits(questions.length)} سؤال متاح) مع تصحيح فوري وشرح لكل إجابة.
           </p>
+          {freshness.seen > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                resetSeenHistory(rotationKey);
+                setFreshnessRev((n) => n + 1);
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-border-hairline bg-canvas text-xs font-semibold text-ink-muted hover:text-ink hover:border-accent cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              تصفير سجل الأسئلة ({toArabicDigits(freshness.seen)})
+            </button>
+          )}
         </div>
 
         <div className="space-y-3">

@@ -54,6 +54,14 @@ import {
   isAnswerProvided,
 } from '../lib/answerGrading';
 import type { ReligionTrack } from '../lib/displayPrefs';
+import {
+  getFreshnessStats,
+  getRotationScopeKey,
+  markQuestionsSeen,
+  orderFreshFirst,
+  resetSeenHistory,
+  shuffleQuestionOptions,
+} from '../lib/questionRotation';
 import { playCelebrationSound, playCorrectSound, playWrongSound } from '../lib/soundEffects';
 import type {
   ExamCategory,
@@ -233,29 +241,28 @@ function buildBalancedList(
   target: number,
   scope: string,
   preferMixedPaper: boolean,
+  rotationScopeKey: string,
 ): StudyQuestion[] {
+  // Always prioritize UNSEEN questions first inside each bucket so exams stay fresh & never repeat the same batch!
+  const freshBucket = (items: StudyQuestion[]) => orderFreshFirst(items, rotationScopeKey);
+
   const orderedPool = preferMixedPaper
     ? [
-        ...shuffle(source.filter((q) => q.type === 'qa' && (q.writtenStyle || q.acceptedAnswers || q.keywords))),
-        ...shuffle(source.filter((q) => q.type === 'mcq' && q.isMidyear)),
-        ...shuffle(source.filter((q) => q.type === 'true_false' && q.isMidyear)),
-        ...shuffle(source.filter((q) => q.type === 'mcq' && !q.isMidyear)),
-        ...shuffle(source.filter((q) => q.type === 'true_false' && !q.isMidyear)),
-        ...shuffle(source.filter((q) => q.type === 'qa' && !q.writtenStyle && !q.acceptedAnswers && !q.keywords)),
+        ...freshBucket(source.filter((q) => q.type === 'qa' && (q.writtenStyle || q.acceptedAnswers || q.keywords))),
+        ...freshBucket(source.filter((q) => q.type === 'mcq')),
+        ...freshBucket(source.filter((q) => q.type === 'true_false')),
+        ...freshBucket(source.filter((q) => q.type === 'qa' && !q.writtenStyle && !q.acceptedAnswers && !q.keywords)),
       ]
-    : [
-        ...shuffle(source.filter((q) => q.isMidyear)),
-        ...shuffle(source.filter((q) => !q.isMidyear)),
-      ];
+    : freshBucket(source);
 
   let picked: StudyQuestion[] = [];
   if (scope !== 'all') {
     if (preferMixedPaper) {
-      // Balanced mix inside a single subject paper: ~40% MCQ, ~20% T/F, ~40% Written
-      const written = shuffle(source.filter((q) => q.type === 'qa'));
-      const tf = shuffle(source.filter((q) => q.type === 'true_false'));
-      const mcq = shuffle(source.filter((q) => q.type === 'mcq'));
-      const wCap = Math.min(written.length, Math.max(2, Math.round(target * 0.38)));
+      // Balanced mix inside a single subject paper: ~45% MCQ, ~20% T/F, ~35% Written
+      const written = freshBucket(source.filter((q) => q.type === 'qa'));
+      const tf = freshBucket(source.filter((q) => q.type === 'true_false'));
+      const mcq = freshBucket(source.filter((q) => q.type === 'mcq'));
+      const wCap = Math.min(written.length, Math.max(2, Math.round(target * 0.35)));
       const tCap = Math.min(tf.length, Math.max(1, Math.round(target * 0.2)));
       const mCap = Math.min(mcq.length, target - wCap - tCap);
       picked = [...mcq.slice(0, mCap), ...tf.slice(0, tCap), ...written.slice(0, wCap)];
@@ -278,9 +285,9 @@ function buildBalancedList(
       if (!bySub[q.subjectId]) bySub[q.subjectId] = [];
       bySub[q.subjectId].push(q);
     });
-    const buckets = Object.values(bySub);
+    const buckets = shuffle(Object.values(bySub));
     let round = 0;
-    while (picked.length < target && round < 50) {
+    while (picked.length < target && round < 100) {
       let added = false;
       for (const bucket of buckets) {
         if (bucket[round] && picked.length < target) {
@@ -338,6 +345,7 @@ export function ExamCenterView({
   const [paperViewMode, setPaperViewMode] = useState<PaperViewMode>('paper');
   const [studentNameDraft, setStudentNameDraft] = useState<string>(activeStudent?.name || '');
   const [reportCopied, setReportCopied] = useState<boolean>(false);
+  const [freshnessRev, setFreshnessRev] = useState<number>(0);
   const [combinedReligion, setCombinedReligion] = useState<'islam' | 'christian'>(
     religionTrack === 'christian' ? 'christian' : 'islam',
   );
@@ -518,6 +526,22 @@ export function ExamCenterView({
     return () => window.clearInterval(id);
   }, [phase, useTimer, timerSnapshot]);
 
+  const examRotationKey = useMemo(
+    () => getRotationScopeKey(activeStudent?.id, `exams-${gradeId}`),
+    [activeStudent?.id, gradeId],
+  );
+
+  const gradeFreshness = useMemo(() => {
+    const gradePool = questions.filter((q) => q.gradeId === gradeId);
+    return getFreshnessStats(gradePool, examRotationKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions, gradeId, examRotationKey, freshnessRev]);
+
+  const handleResetExamHistory = () => {
+    resetSeenHistory(examRotationKey);
+    setFreshnessRev((n) => n + 1);
+  };
+
   const launchExam = (
     items: StudyQuestion[],
     meta: ActiveExamMeta,
@@ -526,7 +550,13 @@ export function ExamCenterView({
     viewMode: PaperViewMode = 'paper',
   ) => {
     if (items.length === 0) return;
-    setExamItems(orderAsOfficialPaper(items));
+    markQuestionsSeen(
+      items.map((q) => q.id),
+      examRotationKey,
+    );
+    setFreshnessRev((n) => n + 1);
+    const prepared = orderAsOfficialPaper(items).map((q) => shuffleQuestionOptions(q));
+    setExamItems(prepared);
     setActiveMeta(meta);
     setUseTimer(enableTimer);
     setGradingMode(mode);
@@ -566,14 +596,15 @@ export function ExamCenterView({
       (q) => q.term === 'term1' && (paper.subjectId === 'all' || q.subjectId === paper.subjectId),
     );
     const sourcePool = practicalMatch.length > 0 ? practicalMatch : term1Match;
-    const picked = buildBalancedList(sourcePool, paper.targetCount, paper.subjectId, true);
+    const picked = buildBalancedList(sourcePool, paper.targetCount, paper.subjectId, true, examRotationKey);
     if (picked.length < Math.min(8, paper.targetCount)) {
       const seen = new Set(picked.map((q) => q.id));
-      const extras = shuffle(
+      const extras = orderFreshFirst(
         allForGrade.filter(
           (q) =>
             !seen.has(q.id) && (paper.subjectId === 'all' || q.subjectId === paper.subjectId),
         ),
+        examRotationKey,
       );
       for (const ex of extras) {
         if (picked.length >= paper.targetCount) break;
@@ -628,10 +659,13 @@ export function ExamCenterView({
       overrideReligion || combinedReligion,
     );
     const termMatch = allForGrade.filter((q) => q.term === bp.term);
-    const picked = buildBalancedList(termMatch, bp.targetCount, 'all', true);
+    const picked = buildBalancedList(termMatch, bp.targetCount, 'all', true, examRotationKey);
     if (picked.length < Math.min(6, bp.targetCount)) {
       const seen = new Set(picked.map((q) => q.id));
-      const extras = shuffle(allForGrade.filter((q) => !seen.has(q.id)));
+      const extras = orderFreshFirst(
+        allForGrade.filter((q) => !seen.has(q.id)),
+        examRotationKey,
+      );
       for (const ex of extras) {
         if (picked.length >= bp.targetCount) break;
         picked.push(ex);
@@ -683,7 +717,7 @@ export function ExamCenterView({
         : pool;
     if (activePool.length === 0) return;
     const target = Math.min(desiredCount, activePool.length);
-    const items = buildBalancedList(activePool, target, subjectScope, questionMix === 'full_paper');
+    const items = buildBalancedList(activePool, target, subjectScope, questionMix === 'full_paper', examRotationKey);
     const subLabel =
       subjectScope === 'all' ? 'شامل لجميع المواد' : SUBJECT_MAP[subjectScope]?.name || subjectScope;
     launchExam(
@@ -1074,6 +1108,27 @@ export function ExamCenterView({
                 ))}
               </select>
             </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-hairline/70 text-xs">
+            <span className="text-ink-muted tabular-nums">
+              التجديد التلقائي مفعّل: متاح{' '}
+              <strong className="text-accent font-bold">
+                {toArabicDigits(gradeFreshness.unseen)}
+              </strong>{' '}
+              سؤالاً جديداً لم يظهر بعد من أصل{' '}
+              <strong className="text-ink">{toArabicDigits(gradeFreshness.total)}</strong> (تشمل كتب خارجية + كتاب الوزارة)
+            </span>
+            {gradeFreshness.seen > 0 && (
+              <button
+                type="button"
+                onClick={handleResetExamHistory}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border-hairline bg-canvas text-[11px] font-semibold text-ink-muted hover:text-ink hover:border-accent transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                تصفير سجل التكرار
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-hairline/70">
@@ -1578,6 +1633,7 @@ export function ExamCenterView({
             grades={grades}
             questions={questions}
             gradeId={gradeId}
+            studentId={activeStudent?.id}
             onRecordAnswer={onRecordAnswer}
           />
         ) : setupTab === 'dictation' ? (

@@ -19,11 +19,19 @@ import { BOOK_STYLE_QUESTIONS } from './data/bookStyleExams';
 import { COMPREHENSIVE_MIDYEAR_2027 } from './data/comprehensiveMidyear2027';
 import { EXAM_NIGHT_BANK_2027 } from './data/examNightBank2027';
 import { EXTRA_CURRICULUM_QUESTIONS } from './data/examQuestionsExtra';
+import { EXTERNAL_BOOKS_PREP_1_3 } from './data/externalBooksPrep1to3';
+import { EXTERNAL_BOOKS_PRIMARY_1_3 } from './data/externalBooksPrimary1to3';
+import { EXTERNAL_BOOKS_PRIMARY_4_6 } from './data/externalBooksPrimary4to6';
+import { EXTERNAL_BOOKS_TERM1_BOOST } from './data/externalBooksTerm1Boost';
+import { TERM1_EXTERNAL_LOWER_PRIMARY } from './data/term1ExternalLowerPrimary';
+import { TERM1_EXTERNAL_PREP } from './data/term1ExternalPrep';
+import { TERM1_EXTERNAL_UPPER_PRIMARY } from './data/term1ExternalUpperPrimary';
 import { BUILT_IN_GRADES } from './data/grades';
 import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
 import { RELIGION_AND_PRACTICAL_BANK_2027 } from './data/religionAndPracticalBank2027';
 import { recordDailyActivity } from './lib/achievements';
+import { dedupeQuestions } from './lib/questionRotation';
 import {
   type DisplayPrefs,
   applyDisplayPrefs,
@@ -329,17 +337,25 @@ function AlIdrisiApp() {
 
   const allGrades = useMemo(() => [...BUILT_IN_GRADES, ...customGrades], [customGrades]);
   const allQuestions = useMemo(
-    () => [
-      ...customQuestions,
-      ...BOOK_STYLE_QUESTIONS,
-      ...CHRISTIAN_RELIGION_BANK_2027,
-      ...RELIGION_AND_PRACTICAL_BANK_2027,
-      ...EXAM_NIGHT_BANK_2027,
-      ...COMPREHENSIVE_MIDYEAR_2027,
-      ...MIDYEAR_EXAM_QUESTIONS,
-      ...BUILT_IN_QUESTIONS,
-      ...EXTRA_CURRICULUM_QUESTIONS,
-    ],
+    () =>
+      dedupeQuestions([
+        ...customQuestions,
+        ...TERM1_EXTERNAL_LOWER_PRIMARY,
+        ...TERM1_EXTERNAL_UPPER_PRIMARY,
+        ...TERM1_EXTERNAL_PREP,
+        ...EXTERNAL_BOOKS_PRIMARY_1_3,
+        ...EXTERNAL_BOOKS_PRIMARY_4_6,
+        ...EXTERNAL_BOOKS_PREP_1_3,
+        ...EXTERNAL_BOOKS_TERM1_BOOST,
+        ...BOOK_STYLE_QUESTIONS,
+        ...CHRISTIAN_RELIGION_BANK_2027,
+        ...RELIGION_AND_PRACTICAL_BANK_2027,
+        ...EXAM_NIGHT_BANK_2027,
+        ...COMPREHENSIVE_MIDYEAR_2027,
+        ...MIDYEAR_EXAM_QUESTIONS,
+        ...BUILT_IN_QUESTIONS,
+        ...EXTRA_CURRICULUM_QUESTIONS,
+      ]),
     [customQuestions],
   );
 
