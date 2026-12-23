@@ -27,7 +27,19 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('ErrorBoundary caught error:', error, errorInfo);
   }
 
-  private handleReload = () => {
+  private handleReload = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+      }
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      }
+    } catch {
+      // never clear localStorage so all student records stay intact
+    }
     this.setState({ hasError: false, message: '' });
     window.location.reload();
   };
@@ -42,16 +54,29 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             <h1 className="text-xl font-bold text-ink mb-2">تعذّر تحميل هذه الصفحة</h1>
             <p className="text-sm text-ink-muted mb-6 leading-relaxed">
-              واجه التطبيق مشكلة مؤقتة. يمكنك إعادة التحميل للمتابعة من حيث توقفت.
+              واجه التطبيق مشكلة مؤقتة. جميع بيانات الطلاب والنتائج محفوظة بأمان، اضغط إعادة التحميل للمتابعة.
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
               إعادة تحميل الصفحة
             </button>
+            {this.state.message && (
+              <details className="mt-5 text-right border-t border-border-hairline pt-3">
+                <summary className="text-[11px] font-semibold text-ink-muted cursor-pointer">
+                  تفاصيل تقنية للمطور
+                </summary>
+                <p
+                  dir="ltr"
+                  className="mt-2 text-[11px] font-mono text-ink-muted bg-canvas rounded-lg p-2.5 break-words text-left"
+                >
+                  {this.state.message}
+                </p>
+              </details>
+            )}
           </div>
         </div>
       );

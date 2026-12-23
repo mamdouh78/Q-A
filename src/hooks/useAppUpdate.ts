@@ -112,20 +112,25 @@ interface GitHubAsset {
 }
 
 function detectPlatform(): { isAndroid: boolean; isWindows: boolean; runtime: UpdateRuntime } {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+  try {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+      return { isAndroid: false, isWindows: false, runtime: 'web' };
+    }
+    const ua = navigator.userAgent || '';
+    const isElectron = Boolean(window.alidrisiUpdater?.isElectron);
+    const isCapacitorAndroid =
+      Boolean(window.Capacitor?.Plugins?.InAppUpdater) ||
+      (Boolean(window.Capacitor?.isNativePlatform?.()) &&
+        window.Capacitor?.getPlatform?.() === 'android');
+
+    return {
+      isAndroid: isCapacitorAndroid || /Android/i.test(ua),
+      isWindows: isElectron || /Windows/i.test(ua),
+      runtime: isElectron ? 'electron' : isCapacitorAndroid ? 'android-native' : 'web',
+    };
+  } catch {
     return { isAndroid: false, isWindows: false, runtime: 'web' };
   }
-  const ua = navigator.userAgent || '';
-  const isElectron = Boolean(window.alidrisiUpdater?.isElectron);
-  const isCapacitorAndroid =
-    Boolean(window.Capacitor?.Plugins?.InAppUpdater) ||
-    (Boolean(window.Capacitor?.isNativePlatform?.()) && window.Capacitor?.getPlatform?.() === 'android');
-
-  return {
-    isAndroid: isCapacitorAndroid || /Android/i.test(ua),
-    isWindows: isElectron || /Windows/i.test(ua),
-    runtime: isElectron ? 'electron' : isCapacitorAndroid ? 'android-native' : 'web',
-  };
 }
 
 export function useAppUpdate(): AppUpdateState {
@@ -151,64 +156,76 @@ export function useAppUpdate(): AppUpdateState {
 
   // 1. Electron native auto-updater IPC events
   useEffect(() => {
-    const bridge = typeof window !== 'undefined' ? window.alidrisiUpdater : undefined;
-    if (!bridge?.isElectron) return;
+    try {
+      const bridge = typeof window !== 'undefined' ? window.alidrisiUpdater : undefined;
+      if (!bridge?.isElectron || typeof bridge.onEvent !== 'function') return;
 
-    const unsubscribe = bridge.onEvent((evt) => {
-      switch (evt.type) {
-        case 'checking':
-          setChecking(true);
-          setStatus('checking');
-          break;
-        case 'available':
-          setChecking(false);
-          if (evt.version) setLatestVersion(evt.version);
-          if (evt.releaseNotes) setReleaseNotes(evt.releaseNotes.slice(0, 260));
-          setRemoteUpdateAvailable(true);
-          setStatus('update_found');
-          setDismissed(false);
-          break;
-        case 'not-available':
-          setChecking(false);
-          setStatus('up_to_date');
-          break;
-        case 'progress':
-          setChecking(false);
-          setDownloading(true);
-          setDownloadPercent(Math.max(0, Math.min(100, Math.round(evt.percent || 0))));
-          setStatus('downloading');
-          setDismissed(false);
-          break;
-        case 'downloaded':
-          setChecking(false);
-          setDownloading(false);
-          setDownloadPercent(100);
-          setDownloadedReady(true);
-          if (evt.version) setLatestVersion(evt.version);
-          setRemoteUpdateAvailable(true);
-          setStatus('downloaded');
-          setDismissed(false);
-          break;
-        case 'error':
-          setChecking(false);
-          setDownloading(false);
-          setErrorMessage(evt.message || 'تعذّر إكمال التحديث تلقائياً.');
-          setStatus('error');
-          break;
-      }
-    });
+      const unsubscribe = bridge.onEvent((evt) => {
+        if (!evt || typeof evt !== 'object') return;
+        switch (evt.type) {
+          case 'checking':
+            setChecking(true);
+            setStatus('checking');
+            break;
+          case 'available':
+            setChecking(false);
+            if (evt.version) setLatestVersion(evt.version);
+            if (evt.releaseNotes) setReleaseNotes(evt.releaseNotes.slice(0, 260));
+            setRemoteUpdateAvailable(true);
+            setStatus('update_found');
+            setDismissed(false);
+            break;
+          case 'not-available':
+            setChecking(false);
+            setStatus('up_to_date');
+            break;
+          case 'progress':
+            setChecking(false);
+            setDownloading(true);
+            setDownloadPercent(Math.max(0, Math.min(100, Math.round(evt.percent || 0))));
+            setStatus('downloading');
+            setDismissed(false);
+            break;
+          case 'downloaded':
+            setChecking(false);
+            setDownloading(false);
+            setDownloadPercent(100);
+            setDownloadedReady(true);
+            if (evt.version) setLatestVersion(evt.version);
+            setRemoteUpdateAvailable(true);
+            setStatus('downloaded');
+            setDismissed(false);
+            break;
+          case 'error':
+            setChecking(false);
+            setDownloading(false);
+            setErrorMessage(evt.message || 'تعذّر إكمال التحديث تلقائياً.');
+            setStatus('error');
+            break;
+        }
+      });
 
-    return unsubscribe;
+      return () => {
+        try {
+          if (typeof unsubscribe === 'function') unsubscribe();
+        } catch {
+          // ignore cleanup failures
+        }
+      };
+    } catch {
+      return undefined;
+    }
   }, []);
 
   // 2. Android native Capacitor InAppUpdater download progress events
   useEffect(() => {
-    const plugin = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.InAppUpdater : undefined;
-    if (!plugin?.addListener) return;
-
     let removeListener: (() => void) | null = null;
-    plugin
-      .addListener('updateProgress', (evt) => {
+    try {
+      const plugin = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.InAppUpdater : undefined;
+      if (!plugin || typeof plugin.addListener !== 'function') return undefined;
+
+      const maybePromise = plugin.addListener('updateProgress', (evt) => {
+        if (!evt || typeof evt !== 'object') return;
         if (evt.type === 'progress') {
           setDownloading(true);
           setPermissionRequired(false);
@@ -241,21 +258,58 @@ export function useAppUpdate(): AppUpdateState {
           setErrorMessage(evt.message || 'تعذّر تحميل التحديث داخل التطبيق.');
           setStatus('error');
         }
-      })
-      .then((handle) => {
-        removeListener = handle.remove;
-      })
-      .catch(() => {});
+      });
+
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise
+          .then((handle) => {
+            if (handle && typeof handle.remove === 'function') {
+              removeListener = () => {
+                try {
+                  handle.remove();
+                } catch {
+                  // ignore remove error
+                }
+              };
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Never crash app if native plugin bridge is unavailable on an older APK
+    }
 
     return () => {
       removeListener?.();
     };
   }, []);
 
-  // 3. Web / PWA Service Worker automatic update
+  // 3. Web / PWA Service Worker (disabled inside native Android APK / Electron so updates never serve stale chunks!)
   useEffect(() => {
-    if (!import.meta.env.PROD) return;
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    if (runtime === 'android-native' || runtime === 'electron') {
+      // Clean up any stale service worker from older builds WITHOUT touching localStorage/user data
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
+        .catch(() => {});
+      if ('caches' in window) {
+        caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              keys
+                .filter((k) => k.includes('workbox') || k.includes('precache'))
+                .map((k) => caches.delete(k).catch(() => false)),
+            ),
+          )
+          .catch(() => {});
+      }
+      return;
+    }
+
+    if (!import.meta.env.PROD) return;
 
     try {
       const updateSW = registerSW({
@@ -282,7 +336,7 @@ export function useAppUpdate(): AppUpdateState {
     } catch {
       // ignore SW registration failures inside restricted environments
     }
-  }, []);
+  }, [runtime]);
 
   const checkForUpdates = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {

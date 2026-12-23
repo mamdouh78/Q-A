@@ -95,12 +95,23 @@ function loadGuestStore(): GuestStore {
     }
     const parsed = JSON.parse(raw) as Partial<GuestStore>;
     return {
-      students: Array.isArray(parsed.students) ? parsed.students : [],
+      students: Array.isArray(parsed.students)
+        ? parsed.students.filter(
+            (s): s is StudentProfile =>
+              Boolean(s) && typeof s === 'object' && typeof s.id === 'string' && typeof s.name === 'string',
+          )
+        : [],
       activeStudentId: typeof parsed.activeStudentId === 'string' ? parsed.activeStudentId : null,
-      customGrades: Array.isArray(parsed.customGrades) ? parsed.customGrades : [],
-      customQuestions: Array.isArray(parsed.customQuestions) ? parsed.customQuestions : [],
+      customGrades: Array.isArray(parsed.customGrades)
+        ? parsed.customGrades.filter((g) => Boolean(g) && typeof g === 'object' && typeof g.id === 'string')
+        : [],
+      customQuestions: Array.isArray(parsed.customQuestions)
+        ? parsed.customQuestions.filter((q) => Boolean(q) && typeof q === 'object' && typeof q.id === 'string')
+        : [],
       progressMap: parsed.progressMap && typeof parsed.progressMap === 'object' ? parsed.progressMap : {},
-      quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : [],
+      quizAttempts: Array.isArray(parsed.quizAttempts)
+        ? parsed.quizAttempts.filter((a) => Boolean(a) && typeof a === 'object' && typeof a.id === 'string')
+        : [],
       selectedGradeId: typeof parsed.selectedGradeId === 'string' ? parsed.selectedGradeId : 'grade-4p',
       selectedTerm:
         parsed.selectedTerm === 'term1' || parsed.selectedTerm === 'term2' ? parsed.selectedTerm : 'all',
@@ -177,97 +188,97 @@ function AlIdrisiApp() {
     }, 3500);
   }, []);
 
-  // Auth listener & data hydration
+  // Auth listener & data hydration (never crashes into ErrorBoundary on offline/restricted WebViews)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      setAuthLoading(false);
-
-      if (currentUser) {
-        testConnection();
-        setDataLoading(true);
-        try {
-          const profile = await ensureUserProfile(currentUser);
-          const data = await loadUserStudyData(currentUser.uid);
-          setCloudOffline(false);
-          setSelectedGradeId(profile.selectedGradeId || 'grade-4p');
-          setSelectedTerm(profile.selectedTerm || 'all');
-          setStudents(data.students);
-          const validActive =
-            profile.activeStudentId && data.students.some((s) => s.id === profile.activeStudentId)
-              ? profile.activeStudentId
-              : data.students[0]?.id || null;
-          setActiveStudentId(validActive);
-          const initialStudent = data.students.find((s) => s.id === validActive);
-          if (initialStudent?.religion) {
-            setDisplayPrefs((prev) =>
-              prev.religionTrack === initialStudent.religion
-                ? prev
-                : { ...prev, religionTrack: initialStudent.religion! },
-            );
-          }
-          setCustomGrades(data.customGrades);
-          setCustomQuestions(data.customQuestions);
-          setAllProgressDocs(data.progressMap);
-          setQuizAttempts(data.quizAttempts);
-        } catch (err) {
-          if (isFirestoreOfflineError(err)) {
-            setCloudOffline(true);
-            const guest = loadGuestStore();
-            setStudents(guest.students);
-            const guestActiveId =
-              guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
-                ? guest.activeStudentId
-                : null;
-            setActiveStudentId(guestActiveId);
-            const guestStudent = guest.students.find((s) => s.id === guestActiveId);
-            if (guestStudent?.religion) {
-              setDisplayPrefs((prev) =>
-                prev.religionTrack === guestStudent.religion
-                  ? prev
-                  : { ...prev, religionTrack: guestStudent.religion! },
-              );
-            }
-            setCustomGrades(guest.customGrades);
-            setCustomQuestions(guest.customQuestions);
-            setAllProgressDocs(guest.progressMap);
-            setQuizAttempts(guest.quizAttempts);
-            setSelectedGradeId(guest.selectedGradeId);
-            setSelectedTerm(guest.selectedTerm);
-            showToast('الاتصال بالسحابة غير متاح حالياً — تم تشغيل بياناتك المحلية بأمان.');
-          } else {
-            console.error(err);
-            showToast('تعذّر تحميل بيانات حسابك من السحابة مؤقتاً.', 'error');
-          }
-        } finally {
-          setDataLoading(false);
-        }
-      } else {
-        setCloudOffline(false);
-        const guest = loadGuestStore();
-        setStudents(guest.students);
-        const guestActiveId =
-          guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
-            ? guest.activeStudentId
-            : null;
-        setActiveStudentId(guestActiveId);
-        const guestStudent = guest.students.find((s) => s.id === guestActiveId);
-        if (guestStudent?.religion) {
-          setDisplayPrefs((prev) =>
-            prev.religionTrack === guestStudent.religion
-              ? prev
-              : { ...prev, religionTrack: guestStudent.religion! },
-          );
-        }
-        setCustomGrades(guest.customGrades);
-        setCustomQuestions(guest.customQuestions);
-        setAllProgressDocs(guest.progressMap);
-        setQuizAttempts(guest.quizAttempts);
-        setSelectedGradeId(guest.selectedGradeId);
-        setSelectedTerm(guest.selectedTerm);
+    const hydrateGuest = () => {
+      const guest = loadGuestStore();
+      setStudents(guest.students);
+      const guestActiveId =
+        guest.activeStudentId && guest.students.some((s) => s.id === guest.activeStudentId)
+          ? guest.activeStudentId
+          : null;
+      setActiveStudentId(guestActiveId);
+      const guestStudent = guest.students.find((s) => s.id === guestActiveId);
+      if (guestStudent?.religion) {
+        setDisplayPrefs((prev) =>
+          prev.religionTrack === guestStudent.religion
+            ? prev
+            : { ...prev, religionTrack: guestStudent.religion! },
+        );
       }
-    });
-    return unsub;
+      setCustomGrades(guest.customGrades);
+      setCustomQuestions(guest.customQuestions);
+      setAllProgressDocs(guest.progressMap);
+      setQuizAttempts(guest.quizAttempts);
+      setSelectedGradeId(guest.selectedGradeId);
+      setSelectedTerm(guest.selectedTerm);
+    };
+
+    try {
+      const unsub = onAuthStateChanged(
+        auth,
+        async (currentUser) => {
+          setUser(currentUser);
+          setAuthLoading(false);
+
+          if (currentUser) {
+            testConnection();
+            setDataLoading(true);
+            try {
+              const profile = await ensureUserProfile(currentUser);
+              const data = await loadUserStudyData(currentUser.uid);
+              setCloudOffline(false);
+              setSelectedGradeId(profile.selectedGradeId || 'grade-4p');
+              setSelectedTerm(profile.selectedTerm || 'all');
+              setStudents(data.students);
+              const validActive =
+                profile.activeStudentId && data.students.some((s) => s.id === profile.activeStudentId)
+                  ? profile.activeStudentId
+                  : data.students[0]?.id || null;
+              setActiveStudentId(validActive);
+              const initialStudent = data.students.find((s) => s.id === validActive);
+              if (initialStudent?.religion) {
+                setDisplayPrefs((prev) =>
+                  prev.religionTrack === initialStudent.religion
+                    ? prev
+                    : { ...prev, religionTrack: initialStudent.religion! },
+                );
+              }
+              setCustomGrades(data.customGrades);
+              setCustomQuestions(data.customQuestions);
+              setAllProgressDocs(data.progressMap);
+              setQuizAttempts(data.quizAttempts);
+            } catch (err) {
+              if (isFirestoreOfflineError(err)) {
+                setCloudOffline(true);
+                hydrateGuest();
+                showToast('الاتصال بالسحابة غير متاح حالياً — تم تشغيل بياناتك المحلية بأمان.');
+              } else {
+                console.error(err);
+                hydrateGuest();
+                showToast('تعذّر تحميل بيانات حسابك من السحابة مؤقتاً.', 'error');
+              }
+            } finally {
+              setDataLoading(false);
+            }
+          } else {
+            setCloudOffline(false);
+            hydrateGuest();
+          }
+        },
+        () => {
+          setAuthLoading(false);
+          setCloudOffline(true);
+          hydrateGuest();
+        },
+      );
+      return unsub;
+    } catch {
+      setAuthLoading(false);
+      setCloudOffline(true);
+      hydrateGuest();
+      return undefined;
+    }
   }, [showToast]);
 
   // Persist guest store when signed out or when Firestore is temporarily offline
@@ -305,7 +316,8 @@ function AlIdrisiApp() {
   // Derive progressMap keyed by questionId for the currently active student (or general account)
   const progressMap = useMemo(() => {
     const map: Record<string, QuestionProgress> = {};
-    Object.values(allProgressDocs).forEach((doc) => {
+    Object.values(allProgressDocs || {}).forEach((doc) => {
+      if (!doc || typeof doc !== 'object' || typeof doc.questionId !== 'string') return;
       if (activeStudentId) {
         if (doc.studentId === activeStudentId) map[doc.questionId] = doc;
       } else if (!doc.studentId) {

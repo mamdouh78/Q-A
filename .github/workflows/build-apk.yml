@@ -38,9 +38,10 @@ jobs:
           else
             APP_VER="${BASE_VER}"
           fi
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
-          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "Building Android APK v${APP_VER} (versionCode=${GITHUB_RUN_NUMBER})"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Building Android APK v${APP_VER} (versionCode=${VERSION_CODE})"
 
       - name: Configure pre-installed Android SDK
         run: |
@@ -72,7 +73,8 @@ jobs:
             "appName": "سؤال وجواب - الإدريسي",
             "webDir": "dist",
             "server": {
-              "androidScheme": "https"
+              "androidScheme": "https",
+              "hostname": "localhost"
             }
           }
           EOF
@@ -115,6 +117,11 @@ jobs:
             xml = xml.replace(/<activity([^>]*?)android:label=\"[^\"]*\"/, '<activity\$1android:label=\"@string/title_activity_main\"');
             if (!/<activity[^>]*android:label=/.test(xml)) {
               xml = xml.replace('<activity', '<activity android:label=\"@string/title_activity_main\"');
+            }
+            if (!/<application[^>]*android:allowBackup=/.test(xml)) {
+              xml = xml.replace('<application', '<application android:allowBackup=\"true\"');
+            } else {
+              xml = xml.replace(/<application([^>]*?)android:allowBackup=\"[^\"]*\"/, '<application\$1android:allowBackup=\"true\"');
             }
             fs.writeFileSync(p, xml, 'utf8');
           "
@@ -427,24 +434,45 @@ jobs:
           </resources>
           EOF
 
-      - name: Build APK (Signed Release if keystore secrets exist, else Debug)
+      - name: Preserve consistent Android debug keystore for in-place updates
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: alidrisi-android-debug-keystore-v1
+          restore-keys: |
+            alidrisi-android-debug-keystore-
+
+      - name: Build APK (Permanent Release Keystore if configured, else cached debug keystore)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          mkdir -p ~/.android
           cd android
           chmod +x gradlew
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
-            ./gradlew assembleRelease --no-daemon \
+          EFFECTIVE_KEY_ALIAS="${KEY_ALIAS:-alidrisi}"
+          EFFECTIVE_KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "Using PERMANENT release signing keystore (alias: $EFFECTIVE_KEY_ALIAS)"
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/release.keystore
+            trap 'rm -f app/release.keystore' EXIT
+            ./gradlew assembleRelease --no-daemon --stacktrace \
               -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASS"
+              -Pandroid.injected.signing.key.alias="$EFFECTIVE_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$EFFECTIVE_KEY_PASS"
+            rm -f app/release.keystore
             cp app/build/outputs/apk/release/app-release.apk ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           else
+            echo "::warning::Permanent keystore secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD) are not set yet. Falling back to cached debug keystore."
+            if [ ! -f "$HOME/.android/debug.keystore" ]; then
+              keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=AlIdrisi QA,O=AlIdrisi Programs,C=EG"
+            fi
             ./gradlew assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk ../AlIdrisi-QA-v${{ steps.ver.outputs.app_version }}.apk
           fi
