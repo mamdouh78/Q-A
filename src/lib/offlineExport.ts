@@ -8,6 +8,7 @@ import {
   VALIDATION,
   sanitizeId,
 } from '../types';
+import { exportBlobSafely } from './printAndExport';
 
 export const OFFLINE_SNAPSHOT_KEY = 'mishkah_offline_snapshot_v1';
 
@@ -71,14 +72,7 @@ export function getOfflineSnapshotMeta(): OfflineSnapshotMeta | null {
 
 function triggerBlobDownload(content: string, mimeType: string, filename: string): void {
   const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void exportBlobSafely(blob, filename, filename);
 }
 
 export function exportQuestionsAsJSON(

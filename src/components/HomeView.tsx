@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Award,
+  BookMarked,
   BookOpen,
   ClipboardCheck,
   Download,
@@ -31,6 +32,7 @@ interface HomeViewProps {
   onOpenStudents: () => void;
   onSelectGradeAndStudy: (gradeId: string) => void;
   onOpenGrades: () => void;
+  onOpenStudyBook: () => void;
   onOpenExams: () => void;
   onOpenOfflineCenter: () => void;
   onOpenAddQuestion: () => void;
@@ -74,6 +76,7 @@ export function HomeView({
   onOpenStudents,
   onSelectGradeAndStudy,
   onOpenGrades,
+  onOpenStudyBook,
   onOpenExams,
   onOpenOfflineCenter,
   onOpenAddQuestion,
@@ -125,6 +128,14 @@ export function HomeView({
             >
               ابدأ مذاكرة {activeGrade.shortName}
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenStudyBook}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#15489E] text-white text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BookMarked className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ذاكرلي (كتاب الملخصات)
             </button>
             <button
               type="button"
@@ -387,6 +398,23 @@ export function HomeView({
                 </h2>
                 <p className="text-xs text-ink-muted leading-relaxed">
                   م. ممدوح إدريس · برامج الإدريسي · تحديثات التطبيق والتواصل.
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenStudyBook}
+              className="text-right bg-gradient-to-l from-[#EEF4FF] to-surface border border-[#93C5FD] rounded-xl p-4 hover:border-[#15489E] transition-colors flex items-start gap-3.5 cursor-pointer sm:col-span-2 lg:col-span-3"
+            >
+              <div className="w-10 h-10 rounded-lg bg-[#15489E] text-white flex items-center justify-center shrink-0">
+                <BookMarked className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-[#15489E]">
+                  جديد: قسم «ذاكرلي» — كتاب ملخصات الدروس وحل المسائل خطوة بخطوة
+                </h2>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  افتح كتيّب كل درس وقلّب صفحاته بسهولة: ملخص منظم + شرح إزاي المسألة اتحلّت + تدريبات فورية بالحلول الكاملة.
                 </p>
               </div>
             </button>

@@ -200,3 +200,12 @@ export function playTickSound(): void {
   if (!ctx) return;
   playTone(ctx, 880, 0, 0.045, 0.045, 'sine');
 }
+
+/** Soft, crisp paper-turn rustle when flipping a page in the Study Book. */
+export function playPageTurnSound(): void {
+  if (isSoundMuted()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  playTone(ctx, 420, 0, 0.04, 0.035, 'triangle');
+  playTone(ctx, 630, 0.035, 0.05, 0.03, 'sine');
+}

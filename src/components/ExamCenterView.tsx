@@ -68,6 +68,7 @@ import {
   isAnswerProvided,
 } from '../lib/answerGrading';
 import type { ReligionTrack } from '../lib/displayPrefs';
+import { triggerSmartPrint } from '../lib/printAndExport';
 import {
   getFreshnessStats,
   getRotationScopeKey,
@@ -324,14 +325,13 @@ function buildBalancedList(
 }
 
 function triggerExamPrint() {
-  document.body.classList.add('printing-exam');
-  const cleanup = () => {
-    document.body.classList.remove('printing-exam');
-    window.removeEventListener('afterprint', cleanup);
-  };
-  window.addEventListener('afterprint', cleanup);
-  window.print();
-  window.setTimeout(cleanup, 1500);
+  triggerSmartPrint({
+    bodyClass: 'printing-exam',
+    elementId: 'exam-paper-sheet',
+    title: 'ورقة الامتحان — سؤال وجواب - الإدريسي',
+    filenameBase: 'alidrisi-exam-paper',
+    delayMs: 140,
+  });
 }
 
 export function ExamCenterView({

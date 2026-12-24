@@ -2,6 +2,7 @@ import { MessageCircle, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { ACADEMIC_YEAR, toArabicDigits } from '../data/grades';
 import { buildWhatsAppShareUrl } from '../lib/achievements';
+import { triggerSmartPrint } from '../lib/printAndExport';
 import { CertificateLogoHeader, IdrisiCircularSeal } from './CertificateBranding';
 
 interface CertificatePanelProps {
@@ -51,14 +52,13 @@ export function CertificatePanel({
   const shareUrl = buildWhatsAppShareUrl(shareText);
 
   const handlePrint = () => {
-    document.body.classList.add('printing-certificate');
-    const cleanup = () => {
-      document.body.classList.remove('printing-certificate');
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    window.setTimeout(cleanup, 1500);
+    triggerSmartPrint({
+      bodyClass: 'printing-certificate',
+      elementId: 'exam-certificate-sheet',
+      title: `شهادة تقدير — ${studentName.trim() || 'بطل الإدريسي'}`,
+      filenameBase: 'alidrisi-certificate',
+      delayMs: 140,
+    });
   };
 
   return (

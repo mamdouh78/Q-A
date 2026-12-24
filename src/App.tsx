@@ -11,6 +11,7 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { OfflineCenterModal, PrintableQuestionSheet } from './components/OfflineCenterModal';
 import { ProgressView } from './components/ProgressView';
 import { StudentSwitcherModal } from './components/StudentModal';
+import { StudyBookView } from './components/StudyBookView';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { UpdatePromptBanner } from './components/UpdatePromptBanner';
 import { useAppUpdate } from './hooks/useAppUpdate';
@@ -40,6 +41,7 @@ import {
   saveDisplayPrefs,
 } from './lib/displayPrefs';
 import { saveOfflineSnapshot, type ImportedQuestionInput } from './lib/offlineExport';
+import { triggerSmartPrint } from './lib/printAndExport';
 import {
   auth,
   ensureUserProfile,
@@ -185,6 +187,11 @@ function AlIdrisiApp() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
   const [displayPrefs, setDisplayPrefs] = useState<DisplayPrefs>(() => loadDisplayPrefs());
+  const [studyBookTarget, setStudyBookTarget] = useState<{
+    gradeId: string;
+    subjectId: string;
+    unitTitle?: string;
+  } | null>(null);
 
   useEffect(() => {
     applyDisplayPrefs(displayPrefs);
@@ -869,9 +876,13 @@ function AlIdrisiApp() {
 
   const handlePrintRequested = (items: StudyQuestion[], title: string) => {
     setPrintPayload({ questions: items, title });
-    window.setTimeout(() => {
-      window.print();
-    }, 120);
+    triggerSmartPrint({
+      elementId: 'printable-question-sheet',
+      title,
+      filenameBase: 'alidrisi-questions-bank',
+      delayMs: 240,
+      onNotice: (msg) => showToast(msg),
+    });
   };
 
   return (
@@ -916,6 +927,10 @@ function AlIdrisiApp() {
               onOpenStudents={() => setStudentModalOpen(true)}
               onSelectGradeAndStudy={openWorkspaceForGrade}
               onOpenGrades={() => setActiveView('grades')}
+              onOpenStudyBook={() => {
+                setActiveView('studybook');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onOpenExams={() => {
                 setActiveView('exams');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -945,6 +960,19 @@ function AlIdrisiApp() {
               }}
               onOpenAddGrade={() => setGradeModalOpen(true)}
               onDeleteCustomGrade={handleDeleteCustomGrade}
+            />
+          )}
+
+          {activeView === 'studybook' && (
+            <StudyBookView
+              grades={visibleGrades}
+              questions={visibleQuestions}
+              defaultGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
+              activeStudent={activeStudent}
+              initialTarget={studyBookTarget}
+              onClearTarget={() => setStudyBookTarget(null)}
+              onChangeGrade={handleChangeGrade}
+              onOpenStudents={() => setStudentModalOpen(true)}
             />
           )}
 
@@ -1029,6 +1057,16 @@ function AlIdrisiApp() {
               onOpenBookmarked={handleOpenBookmarked}
               onOpenReview={handleOpenReview}
               onRecordAnswer={handleRecordQuizAnswer}
+              onReviewInStudyBook={(q) => {
+                handleChangeGrade(q.gradeId);
+                setStudyBookTarget({
+                  gradeId: q.gradeId,
+                  subjectId: q.subjectId,
+                  unitTitle: q.unitTitle,
+                });
+                setActiveView('studybook');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           )}
         </main>

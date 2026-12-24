@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
   ClipboardCheck,
   GraduationCap,
@@ -48,6 +49,7 @@ interface HeaderProps {
 const NAV_ITEMS: { id: ActiveView; label: string; shortLabel: string; icon: typeof Home }[] = [
   { id: 'home', label: 'الرئيسية', shortLabel: 'الرئيسية', icon: Home },
   { id: 'grades', label: 'الصفوف', shortLabel: 'الصفوف', icon: GraduationCap },
+  { id: 'studybook', label: 'ذاكرلي', shortLabel: 'ذاكرلي', icon: BookMarked },
   { id: 'bank', label: 'بنك الأسئلة', shortLabel: 'الأسئلة', icon: BookOpen },
   { id: 'exams', label: 'الاختبارات', shortLabel: 'الاختبارات', icon: ClipboardCheck },
   { id: 'progress', label: 'المتابعة', shortLabel: 'المتابعة', icon: BarChart3 },
@@ -501,7 +503,7 @@ export function Header({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                 active ? 'text-accent' : 'text-ink-muted hover:text-ink'
               }`}
               aria-current={active ? 'page' : undefined}
@@ -511,9 +513,9 @@ export function Header({
                   active ? 'bg-accent-soft' : ''
                 }`}
               >
-                <Icon className="w-4.5 h-4.5" aria-hidden="true" />
+                <Icon className="w-4 h-4" aria-hidden="true" />
               </span>
-              <span className="truncate">{item.shortLabel}</span>
+              <span className="truncate max-w-full">{item.shortLabel}</span>
             </button>
           );
         })}

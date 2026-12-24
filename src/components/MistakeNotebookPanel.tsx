@@ -1,5 +1,6 @@
 import {
   BookMarked,
+  BookOpen,
   CheckCircle2,
   PenLine,
   Volume2,
@@ -18,6 +19,7 @@ interface MistakeNotebookPanelProps {
   progressMap: Record<string, QuestionProgress>;
   gradeId?: string;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
+  onReviewInStudyBook?: (q: StudyQuestion) => void;
 }
 
 export function MistakeNotebookPanel({
@@ -25,6 +27,7 @@ export function MistakeNotebookPanel({
   progressMap,
   gradeId,
   onRecordAnswer,
+  onReviewInStudyBook,
 }: MistakeNotebookPanelProps) {
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [writtenDrafts, setWrittenDrafts] = useState<Record<string, string>>({});
@@ -148,14 +151,26 @@ export function MistakeNotebookPanel({
                     </h3>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => speakText(q.prompt, 'ar')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-ink-muted hover:text-accent hover:bg-accent-soft transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    استمع
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onReviewInStudyBook && (
+                      <button
+                        type="button"
+                        onClick={() => onReviewInStudyBook(q)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-soft text-accent text-[11px] font-bold hover:bg-accent hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                        راجع الشرح في ذاكرلي
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => speakText(q.prompt, 'ar')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-ink-muted hover:text-accent hover:bg-accent-soft transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      استمع
+                    </button>
+                  </div>
                 </div>
 
                 {q.type === 'mcq' && q.options && (

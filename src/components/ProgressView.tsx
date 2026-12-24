@@ -54,6 +54,7 @@ interface ProgressViewProps {
   onOpenBookmarked: () => void;
   onOpenReview: () => void;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
+  onReviewInStudyBook?: (q: StudyQuestion) => void;
 }
 
 type ProgressTab = 'kids' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
@@ -107,6 +108,7 @@ export function ProgressView({
   onOpenBookmarked,
   onOpenReview,
   onRecordAnswer,
+  onReviewInStudyBook,
 }: ProgressViewProps) {
   const [activeTab, setActiveTab] = useState<ProgressTab>('kids');
   const [reportScope, setReportScope] = useState<string>('all');
@@ -177,7 +179,7 @@ export function ProgressView({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       {/* Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="print-hide-when-cert flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink">
             لوحة المتابعة والأبناء والشرف
@@ -222,7 +224,7 @@ export function ProgressView({
       </div>
 
       {/* Slim 4-Metric Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 bg-surface border border-border-hairline rounded-xl divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border-hairline">
+      <section className="print-hide-when-cert grid grid-cols-2 lg:grid-cols-4 bg-surface border border-border-hairline rounded-xl divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border-hairline">
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">مُتقَن</span>
           <span className="font-display text-lg font-extrabold text-accent tabular-nums">
@@ -252,7 +254,7 @@ export function ProgressView({
       </section>
 
       {/* Main Internal Tabs — No More Endless Scrolling */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="print-hide-when-cert flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-xl">
           {[
             { id: 'kids' as const, label: `الأبناء والدوري (${toArabicDigits(students.length)})` },
@@ -591,6 +593,7 @@ export function ProgressView({
           questions={questions}
           progressMap={progressByQuestion}
           onRecordAnswer={onRecordAnswer}
+          onReviewInStudyBook={onReviewInStudyBook}
         />
       )}
 

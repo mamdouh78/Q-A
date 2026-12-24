@@ -1,5 +1,6 @@
-import { Download, Eraser, PenTool, Trash2, Undo2 } from 'lucide-react';
+import { Download, Eraser, PenTool, Share2, Trash2, Undo2, X } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import { exportBlobSafely, shareImageBlobOrFallback } from '../lib/printAndExport';
 
 type PaperStyle = 'arabic_lines' | 'english_lines' | 'math_grid' | 'blank';
 
@@ -32,6 +33,8 @@ export function HandwritingBoardPanel() {
   const [eraser, setEraser] = useState(false);
   const [traceText, setTraceText] = useState('أ  ب  ت');
   const [canUndo, setCanUndo] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportedImg, setExportedImg] = useState<{ url: string; blob?: Blob } | null>(null);
 
   const resizeCanvas = () => {
     const canvas = canvasRef.current;
@@ -142,7 +145,7 @@ export function HandwritingBoardPanel() {
     setCanUndo(false);
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const out = document.createElement('canvas');
@@ -150,13 +153,87 @@ export function HandwritingBoardPanel() {
     out.height = canvas.height;
     const octx = out.getContext('2d');
     if (!octx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
     octx.fillStyle = '#FFFDF7';
     octx.fillRect(0, 0, out.width, out.height);
+
+    // Draw selected paper ruling onto exported image
+    if (paper === 'arabic_lines') {
+      octx.strokeStyle = '#CBD5E1';
+      octx.lineWidth = Math.max(1, dpr);
+      const step = 48 * dpr;
+      for (let y = step; y < out.height; y += step) {
+        octx.beginPath();
+        octx.moveTo(0, y);
+        octx.lineTo(out.width, y);
+        octx.stroke();
+      }
+    } else if (paper === 'english_lines') {
+      const cycle = 64 * dpr;
+      octx.lineWidth = Math.max(1, dpr);
+      for (let base = 0; base < out.height; base += cycle) {
+        octx.strokeStyle = '#FCA5A5';
+        octx.beginPath();
+        octx.moveTo(0, base + 20 * dpr);
+        octx.lineTo(out.width, base + 20 * dpr);
+        octx.stroke();
+        octx.strokeStyle = '#93C5FD';
+        octx.beginPath();
+        octx.moveTo(0, base + 40 * dpr);
+        octx.lineTo(out.width, base + 40 * dpr);
+        octx.stroke();
+      }
+    } else if (paper === 'math_grid') {
+      octx.strokeStyle = '#E2E8F0';
+      octx.lineWidth = Math.max(1, dpr);
+      const step = 32 * dpr;
+      for (let x = step; x < out.width; x += step) {
+        octx.beginPath();
+        octx.moveTo(x, 0);
+        octx.lineTo(x, out.height);
+        octx.stroke();
+      }
+      for (let y = step; y < out.height; y += step) {
+        octx.beginPath();
+        octx.moveTo(0, y);
+        octx.lineTo(out.width, y);
+        octx.stroke();
+      }
+    }
+
+    if (traceText) {
+      octx.save();
+      octx.fillStyle = 'rgba(19, 34, 31, 0.1)';
+      octx.font = `800 ${Math.round(52 * dpr)}px Cairo, 'IBM Plex Sans Arabic', Arial, sans-serif`;
+      octx.textAlign = 'center';
+      octx.textBaseline = 'middle';
+      octx.fillText(traceText, out.width / 2, out.height / 2);
+      octx.restore();
+    }
+
     octx.drawImage(canvas, 0, 0);
-    const link = document.createElement('a');
-    link.download = 'alidrisi-handwriting.png';
-    link.href = out.toDataURL('image/png');
-    link.click();
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      out.toBlob((b) => resolve(b), 'image/png');
+    });
+
+    if (blob) {
+      const res = await exportBlobSafely(blob, 'alidrisi-handwriting.png', 'سبورة الكتابة والرسم — الإدريسي');
+      setExportedImg({ url: res.dataUrl || out.toDataURL('image/png'), blob });
+      setExportStatus('تم تصدير الرسم كصورة PNG بنجاح ✓');
+    } else {
+      const url = out.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = 'alidrisi-handwriting.png';
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setExportedImg({ url });
+      setExportStatus('تم تجهيز الصورة للحفظ ✓');
+    }
+    window.setTimeout(() => setExportStatus(null), 5000);
   };
 
   const bgClass =
@@ -287,14 +364,55 @@ export function HandwritingBoardPanel() {
           </button>
           <button
             type="button"
-            onClick={handleDownload}
+            onClick={() => void handleDownload()}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#15489E] text-white text-xs font-semibold hover:bg-[#103980] cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            حفظ صورة
+            تصدير الرسم (صورة)
           </button>
         </div>
       </div>
+
+      {(exportStatus || exportedImg) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-success-soft border border-success/30 px-3.5 py-2 text-xs font-bold text-success">
+          <span>{exportStatus || 'الرسم جاهز للحفظ أو المشاركة:'}</span>
+          {exportedImg && (
+            <div className="flex items-center gap-2">
+              <a
+                href={exportedImg.url}
+                download="alidrisi-handwriting.png"
+                className="px-2.5 py-1 rounded-lg bg-white border border-success/30 text-success hover:bg-canvas"
+              >
+                تحميل الصورة
+              </a>
+              {exportedImg.blob && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void shareImageBlobOrFallback(
+                      exportedImg.blob!,
+                      'alidrisi-handwriting.png',
+                      'سبورة الكتابة والرسم — الإدريسي',
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-success text-white hover:opacity-90 cursor-pointer"
+                >
+                  <Share2 className="w-3 h-3" aria-hidden="true" />
+                  مشاركة
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExportedImg(null)}
+                aria-label="إغلاق التنبيه"
+                className="p-1 rounded hover:bg-white/60 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Drawing Surface */}
       <div className={`relative w-full h-[290px] sm:h-[340px] rounded-2xl border-2 border-border-hairline bg-[#FFFDF7] overflow-hidden ${bgClass}`}>

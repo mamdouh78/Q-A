@@ -215,7 +215,12 @@ body,
 }
 
 @media print {
-  body {
+  html,
+  body,
+  #app-shell {
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -227,34 +232,47 @@ body,
   body.printing-exam .print-hide-when-exam {
     display: none !important;
   }
-  body:not(.printing-exam):not(.printing-certificate) #app-shell {
+  body:not(.printing-exam):not(.printing-certificate):not(.printing-studybook) #app-shell {
     display: none !important;
   }
-  body:not(.printing-exam):not(.printing-certificate) #printable-question-sheet {
+  body:not(.printing-exam):not(.printing-certificate):not(.printing-studybook) #printable-question-sheet {
     display: block !important;
   }
   body.printing-exam #printable-question-sheet,
-  body.printing-certificate #printable-question-sheet {
+  body.printing-certificate #printable-question-sheet,
+  body.printing-studybook #printable-question-sheet {
     display: none !important;
   }
-  body.printing-certificate header,
-  body.printing-certificate footer {
+  body.printing-studybook #app-shell > header,
+  body.printing-studybook #app-shell > footer,
+  body.printing-studybook #app-shell > nav {
     display: none !important;
   }
-  body.printing-certificate * {
-    visibility: hidden !important;
+  body.printing-studybook #studybook-print-sheet {
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    border-color: #CBD5E1 !important;
+    margin: 0 !important;
   }
-  body.printing-certificate #exam-certificate-sheet,
-  body.printing-certificate #exam-certificate-sheet * {
-    visibility: visible !important;
+  body.printing-studybook #studybook-print-sheet,
+  body.printing-studybook #studybook-print-sheet * {
+    zoom: 1 !important;
+  }
+  body.printing-certificate #app-shell > header,
+  body.printing-certificate #app-shell > footer,
+  body.printing-certificate #app-shell > nav,
+  body.printing-certificate .print-hide-when-cert {
+    display: none !important;
   }
   body.printing-certificate #exam-certificate-sheet {
-    position: fixed !important;
-    inset: 16px !important;
+    position: static !important;
     margin: 0 auto !important;
-    max-width: 720px !important;
+    max-width: 740px !important;
     background: #fffdf7 !important;
     box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   body.printing-exam #exam-paper-sheet {
     border: 2px solid #000 !important;
@@ -262,6 +280,7 @@ body,
     border-radius: 0 !important;
     margin: 0 !important;
     padding: 20px !important;
+    overflow: visible !important;
   }
   body.printing-exam input,
   body.printing-exam textarea {
@@ -387,9 +406,62 @@ body,
   .celebration-confetti {
     display: none !important;
   }
-  .celebration-banner {
+  .celebration-banner,
+  .book-flip-next,
+  .book-flip-prev,
+  .science-bubble {
     animation: none !important;
     opacity: 1 !important;
   }
 }
 
+/* ================= Interactive Study Book Flip & Science Diagrams ================= */
+@keyframes alidrisi-book-flip-next {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1200px) rotateY(-14deg) translate3d(-18px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes alidrisi-book-flip-prev {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1200px) rotateY(14deg) translate3d(18px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes alidrisi-science-bubble {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, -16px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.book-flip-next {
+  transform-origin: right center;
+  will-change: transform, opacity;
+  animation: alidrisi-book-flip-next 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.book-flip-prev {
+  transform-origin: left center;
+  will-change: transform, opacity;
+  animation: alidrisi-book-flip-prev 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.science-bubble {
+  will-change: transform, opacity;
+  animation: alidrisi-science-bubble 1.6s ease-in infinite;
+}
