@@ -140,7 +140,7 @@ export default defineConfig(() => {
         },
       },
       // Prevents Vite 8 client from throwing "Cannot read properties of undefined (reading 'send')"
-      // when running behind a proxy where the HMR WebSocket fails to open.
+      // or SendBeforeConnectError when running behind a proxy where the HMR WebSocket is disabled/unconnected.
       {
         name: 'safe-vite-client-ws-send',
         apply: 'serve',
@@ -149,6 +149,10 @@ export default defineConfig(() => {
           if (id.includes('vite/dist/client/client.mjs') || id.startsWith('/@vite/client')) {
             return code
               .replace(
+                'else throw new SendBeforeConnectError("send was called before connect");',
+                'else return;',
+              )
+              .replace(
                 'ws.send(JSON.stringify(data));',
                 'if (ws && ws.readyState === 1) { ws.send(JSON.stringify(data)); }',
               )
@@ -156,6 +160,14 @@ export default defineConfig(() => {
                 'wsTransport.send(data);',
                 'try { wsTransport.send(data); } catch {}',
               );
+          }
+          if (id.includes('pwa-entry-point-loaded')) {
+            return process.env.DISABLE_HMR === 'true'
+              ? 'export default function registerDevSW() {}\n'
+              : code.replace(
+                  /import\.meta\.hot\.send\(([^)]+)\);/g,
+                  'Promise.resolve(import.meta.hot?.send?.($1)).catch(() => {});',
+                );
           }
           return null;
         },
