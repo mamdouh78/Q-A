@@ -8,6 +8,11 @@ export interface NativeDeviceToolsBridge {
   }) => Promise<{ ok?: boolean; savedToDownloads?: boolean }>;
 }
 
+const PRINT_ROOT_ID = 'alidrisi-print-root';
+const PRINTING_BODY_CLASS = 'alidrisi-printing';
+let activePrintCleanupTimer = 0;
+let activePrintCleanupListener: (() => void) | null = null;
+
 function getNativeDeviceTools(): NativeDeviceToolsBridge | null {
   try {
     const w = window as unknown as {
@@ -154,8 +159,8 @@ function prepareSvgCloneForExport(svgEl: SVGSVGElement, scale = 3): {
 
   const vb = svgEl.viewBox?.baseVal;
   const rect = svgEl.getBoundingClientRect();
-  const baseW = vb && vb.width > 0 ? vb.width : Math.max(360, rect.width || 420);
-  const baseH = vb && vb.height > 0 ? vb.height : Math.max(180, rect.height || 220);
+  const baseW = vb && vb.width > 0 ? vb.width : Math.max(120, rect.width || 420);
+  const baseH = vb && vb.height > 0 ? vb.height : Math.max(100, rect.height || 220);
 
   const width = Math.round(baseW * scale);
   const height = Math.round(baseH * scale);
@@ -172,6 +177,35 @@ function prepareSvgCloneForExport(svgEl: SVGSVGElement, scale = 3): {
 
   const serialized = new XMLSerializer().serializeToString(clone);
   return { svgString: serialized, width, height };
+}
+
+async function renderSvgToPngDataUrl(svgEl: SVGSVGElement, scale = 2.5): Promise<string | null> {
+  try {
+    const { svgString, width, height } = prepareSvgCloneForExport(svgEl, scale);
+    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+    const img = new Image();
+    img.decoding = 'async';
+
+    const loaded = await new Promise<boolean>((resolve) => {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = svgDataUrl;
+    });
+    if (!loaded) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, width);
+    canvas.height = Math.max(1, height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
 }
 
 export async function exportSvgElementAsSvg(
@@ -205,7 +239,6 @@ export async function exportSvgElementAsPng(
   });
 
   if (!loaded) {
-    // Graceful fallback to SVG file if browser refused SVG->Canvas rasterization
     const svgFallback = await exportSvgElementAsSvg(
       svgEl,
       filename.replace(/\.png$/i, '.svg'),
@@ -269,16 +302,179 @@ function escapeHtmlText(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function buildStandalonePrintableHtml(element: HTMLElement, title: string): string {
-  const clone = element.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('.no-print').forEach((n) => n.remove());
-  clone.classList.remove('hidden');
-  clone.style.display = 'block';
-
-  const headStyles = Array.from(document.querySelectorAll('style'))
+/**
+ * Collects active CSS rules from BOTH <style> tags and Vite production <link rel="stylesheet">
+ * so standalone printable HTML exports keep full RTL Tailwind styling offline.
+ */
+function collectDocumentStylesCss(): string {
+  const parts: string[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const rules = sheet.cssRules;
+      if (!rules) continue;
+      for (const rule of Array.from(rules)) {
+        parts.push(rule.cssText);
+      }
+    } catch {
+      // Cross-origin stylesheet (e.g. Google Fonts) — skip safely
+    }
+  }
+  if (parts.length > 0) {
+    return parts.join('\n');
+  }
+  return Array.from(document.querySelectorAll('style'))
     .map((s) => s.textContent || '')
     .join('\n');
+}
 
+/**
+ * Builds a flat, animation-free, transform-free clone of a printable DOM node.
+ * - Copies live <input>/<textarea> values so typed names/answers print properly.
+ * - Rasterizes large inline <svg> diagrams/maps/seals & <canvas> drawings into crisp PNG <img>
+ *   so physical Windows/Android printers NEVER output blank boxes or missing graphics.
+ */
+async function buildCleanPrintableClone(sourceEl: HTMLElement): Promise<HTMLElement> {
+  const clone = sourceEl.cloneNode(true) as HTMLElement;
+  clone.classList.remove(
+    'hidden',
+    'book-flip-next',
+    'book-flip-prev',
+    'overflow-hidden',
+    'overflow-auto',
+    'overflow-y-auto',
+    'max-h-[90vh]',
+    'max-h-[92vh]',
+    'touch-pan-y',
+    'fixed',
+    'sticky',
+  );
+  clone.style.display = 'block';
+  clone.style.position = 'static';
+  clone.style.overflow = 'visible';
+  clone.style.transform = 'none';
+  clone.style.transition = 'none';
+  clone.style.animation = 'none';
+  clone.style.boxShadow = 'none';
+  clone.style.maxHeight = 'none';
+  clone.style.width = '100%';
+  clone.style.margin = '0 auto';
+  clone.style.zoom = '1';
+
+  // Remove interactive/non-print controls
+  clone.querySelectorAll('.no-print, .print-hide-when-exam, .print-hide-when-cert, .celebration-balloon, .celebration-confetti, .celebration-banner').forEach((n) => n.remove());
+
+  // Strip transforms, zoom, animations & overflow clipping from all descendants
+  clone.querySelectorAll<HTMLElement>('*').forEach((el) => {
+    el.classList.remove('book-flip-next', 'book-flip-prev', 'science-bubble', 'overflow-hidden');
+    if (el.style) {
+      el.style.zoom = '';
+      el.style.transform = '';
+      el.style.animation = 'none';
+      el.style.transition = 'none';
+      el.style.willChange = 'auto';
+      if (el.style.overflow === 'hidden') el.style.overflow = 'visible';
+    }
+  });
+
+  // Sync live form values into cloned inputs/textareas/selects
+  const origInputs = Array.from(sourceEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'));
+  const cloneInputs = Array.from(clone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'));
+  origInputs.forEach((orig, idx) => {
+    const target = cloneInputs[idx];
+    if (!target) return;
+    if (orig instanceof HTMLTextAreaElement) {
+      target.textContent = orig.value;
+    } else if (orig.type === 'checkbox' || orig.type === 'radio') {
+      if (orig.checked) target.setAttribute('checked', 'checked');
+      else target.removeAttribute('checked');
+    } else {
+      target.setAttribute('value', orig.value);
+    }
+  });
+
+  // Convert any live <canvas> to static PNG <img>
+  const origCanvases = Array.from(sourceEl.querySelectorAll<HTMLCanvasElement>('canvas'));
+  const cloneCanvases = Array.from(clone.querySelectorAll<HTMLCanvasElement>('canvas'));
+  origCanvases.forEach((origCanvas, idx) => {
+    const targetCanvas = cloneCanvases[idx];
+    if (!targetCanvas || !targetCanvas.parentNode) return;
+    try {
+      const img = document.createElement('img');
+      img.src = origCanvas.toDataURL('image/png');
+      img.alt = 'رسم تعليمي';
+      img.style.width = '100%';
+      img.style.height = 'auto';
+      img.style.display = 'block';
+      targetCanvas.parentNode.replaceChild(img, targetCanvas);
+    } catch {
+      // ignore tainted canvas
+    }
+  });
+
+  // Rasterize non-icon inline <svg> (maps, science diagrams, circular seals) to high-DPI PNG <img>
+  const origSvgs = Array.from(sourceEl.querySelectorAll<SVGSVGElement>('svg'));
+  const cloneSvgs = Array.from(clone.querySelectorAll<SVGSVGElement>('svg'));
+  for (let i = 0; i < origSvgs.length; i += 1) {
+    const origSvg = origSvgs[i];
+    const targetSvg = cloneSvgs[i];
+    if (!origSvg || !targetSvg || !targetSvg.parentNode) continue;
+
+    // Skip tiny UI icons (lucide icons are typically <= 40px without role="img")
+    const rect = origSvg.getBoundingClientRect();
+    const vb = origSvg.viewBox?.baseVal;
+    const isDiagramOrSeal =
+      origSvg.getAttribute('role') === 'img' ||
+      (vb && vb.width >= 90 && vb.height >= 60) ||
+      Math.max(rect.width, rect.height) >= 80;
+
+    if (!isDiagramOrSeal) continue;
+
+    const pngUrl = await renderSvgToPngDataUrl(origSvg, 2.5);
+    if (pngUrl) {
+      const img = document.createElement('img');
+      img.src = pngUrl;
+      img.alt = origSvg.getAttribute('aria-label') || 'رسم توضيحي';
+      img.className = targetSvg.getAttribute('class') || '';
+      img.style.display = 'block';
+      img.style.maxWidth = '100%';
+      img.style.height = 'auto';
+      if (rect.width > 0 && rect.width < 220) {
+        img.style.width = `${Math.round(rect.width)}px`;
+        img.style.height = `${Math.round(rect.height || rect.width)}px`;
+      } else {
+        img.style.width = '100%';
+      }
+      targetSvg.parentNode.replaceChild(img, targetSvg);
+    }
+  }
+
+  // Wait for all images inside the clone to finish loading
+  const imgs = Array.from(clone.querySelectorAll<HTMLImageElement>('img'));
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) {
+            resolve();
+            return;
+          }
+          const done = () => resolve();
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+          window.setTimeout(done, 1500);
+        }),
+    ),
+  );
+
+  return clone;
+}
+
+export async function buildStandalonePrintableHtmlFromNode(
+  sourceEl: HTMLElement,
+  title: string,
+): Promise<string> {
+  const cleanClone = await buildCleanPrintableClone(sourceEl);
+  const fullCss = collectDocumentStylesCss();
   const safeTitle = escapeHtmlText(title || 'سؤال وجواب - الإدريسي');
 
   return `<!doctype html>
@@ -288,14 +484,23 @@ export function buildStandalonePrintableHtml(element: HTMLElement, title: string
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${safeTitle}</title>
   <style>
-    ${headStyles}
-    body {
+    ${fullCss}
+    @page {
+      margin: 12mm;
+      size: auto;
+    }
+    html, body {
+      display: block !important;
       background: #ffffff !important;
       color: #0f172a !important;
-      padding: 20px !important;
+      padding: 16px !important;
       margin: 0 auto !important;
-      max-width: 900px !important;
-      font-family: 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif !important;
+      max-width: 920px !important;
+      height: auto !important;
+      overflow: visible !important;
+      font-family: 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
     .print-toolbar-standalone {
       display: flex;
@@ -320,7 +525,7 @@ export function buildStandalonePrintableHtml(element: HTMLElement, title: string
     }
     @media print {
       .print-toolbar-standalone { display: none !important; }
-      body { padding: 0 !important; }
+      html, body { padding: 0 !important; max-width: 100% !important; }
     }
   </style>
 </head>
@@ -329,7 +534,7 @@ export function buildStandalonePrintableHtml(element: HTMLElement, title: string
     <strong>${safeTitle}</strong>
     <button type="button" onclick="window.print()">اطبع الآن / حفظ PDF</button>
   </div>
-  ${clone.outerHTML}
+  ${cleanClone.outerHTML}
 </body>
 </html>`;
 }
@@ -341,11 +546,33 @@ export async function downloadPrintableHtml(
 ): Promise<boolean> {
   const el = document.getElementById(elementId);
   if (!el) return false;
-  const html = buildStandalonePrintableHtml(el, title);
+  const html = await buildStandalonePrintableHtmlFromNode(el, title);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const safeName = filenameBase.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 60) || 'alidrisi-print';
   const res = await exportBlobSafely(blob, `${safeName}.html`, title);
   return res.ok;
+}
+
+function clearActivePrintRoot(onCleanup?: () => void): void {
+  if (activePrintCleanupTimer) {
+    window.clearTimeout(activePrintCleanupTimer);
+    activePrintCleanupTimer = 0;
+  }
+  if (activePrintCleanupListener) {
+    window.removeEventListener('afterprint', activePrintCleanupListener);
+    activePrintCleanupListener = null;
+  }
+  document.body.classList.remove(
+    PRINTING_BODY_CLASS,
+    'printing-studybook',
+    'printing-exam',
+    'printing-certificate',
+  );
+  const existing = document.getElementById(PRINT_ROOT_ID);
+  if (existing && existing.parentNode) {
+    existing.parentNode.removeChild(existing);
+  }
+  onCleanup?.();
 }
 
 export interface SmartPrintOptions {
@@ -358,72 +585,75 @@ export interface SmartPrintOptions {
   onNotice?: (message: string) => void;
 }
 
+/**
+ * Bulletproof print pipeline for Web, Chrome/Edge, Electron EXE, and Android PrintManager.
+ * Clones the printable element into a flat top-level #alidrisi-print-root (direct child of <body>)
+ * with all SVGs/Canvases rasterized to crisp PNGs so physical printers NEVER output blank pages.
+ */
 export function triggerSmartPrint({
-  bodyClass,
   elementId,
   title,
   filenameBase = 'alidrisi-sheet',
-  delayMs = 160,
+  delayMs = 200,
   onCleanup,
   onNotice,
 }: SmartPrintOptions): void {
-  if (bodyClass) {
-    document.body.classList.add(bodyClass);
-  }
-
-  let cleaned = false;
-  let fallbackTimer = 0;
-
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    if (fallbackTimer) window.clearTimeout(fallbackTimer);
-    if (bodyClass) {
-      document.body.classList.remove(bodyClass);
-    }
-    window.removeEventListener('afterprint', cleanup);
-    onCleanup?.();
-  };
-
-  window.addEventListener('afterprint', cleanup);
+  clearActivePrintRoot();
 
   const runPrint = async () => {
+    const sourceEl = document.getElementById(elementId);
+    if (!sourceEl) {
+      onCleanup?.();
+      onNotice?.('تعذّر العثور على المحتوى الجاهز للطباعة.');
+      return;
+    }
+
+    const cleanClone = await buildCleanPrintableClone(sourceEl);
+
+    const printRoot = document.createElement('div');
+    printRoot.id = PRINT_ROOT_ID;
+    printRoot.setAttribute('dir', 'rtl');
+    printRoot.appendChild(cleanClone);
+    document.body.appendChild(printRoot);
+    document.body.classList.add(PRINTING_BODY_CLASS);
+
+    // Wait two animation frames so layout & decoded PNG images are completely committed before spooling
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    });
+
+    const cleanup = () => {
+      clearActivePrintRoot(onCleanup);
+    };
+    activePrintCleanupListener = cleanup;
+    window.addEventListener('afterprint', cleanup);
+
+    // Generous safety cap (2 minutes) — NEVER clear prematurely while user is picking a printer!
+    activePrintCleanupTimer = window.setTimeout(cleanup, 120000);
+
     const nativePlugin = getNativeDeviceTools();
     if (nativePlugin?.printCurrentPage) {
       try {
         await nativePlugin.printCurrentPage({ jobName: title });
-        fallbackTimer = window.setTimeout(cleanup, 4500);
         return;
       } catch {
-        // Fall through to standard print / HTML fallback
+        // Fall through to browser print
       }
     }
 
-    const start = Date.now();
-    let printFailed = false;
     try {
       window.print();
     } catch {
-      printFailed = true;
-    }
-    const elapsed = Date.now() - start;
-
-    // If running in a sandboxed iframe where window.print() is blocked or failed,
-    // export a standalone printable HTML sheet automatically so the user is never stuck.
-    if (printFailed || (isRunningInsideIframe() && elapsed < 120)) {
       const exported = await downloadPrintableHtml(elementId, title, filenameBase);
       if (exported) {
         onNotice?.(
-          'تم تجهيز وتنزيل ملف الطباعة (.html) — افتحه واضغط «اطبع الآن / حفظ PDF» إذا منع الإطار المدمج نافذة الطباعة المباشرة.',
+          'تم حفظ ملف الطباعة (.html) — افتحه واضغط «اطبع الآن / حفظ PDF».',
         );
       }
-      fallbackTimer = window.setTimeout(cleanup, 600);
-      return;
+      cleanup();
     }
-
-    // Standard browsers: keep print class long enough for async print previews,
-    // cleaned up immediately by `afterprint` when dialog closes.
-    fallbackTimer = window.setTimeout(cleanup, 9000);
   };
 
   window.requestAnimationFrame(() => {
@@ -432,3 +662,92 @@ export function triggerSmartPrint({
     }, delayMs);
   });
 }
+
+/**
+ * Prints a single PNG data URL (used by LessonDiagram & HandwritingBoard "اطبع الرسم").
+ */
+export function triggerPrintImageDataUrl(
+  dataUrl: string,
+  title: string,
+  onNotice?: (message: string) => void,
+): void {
+  if (!dataUrl) return;
+  clearActivePrintRoot();
+
+  const printRoot = document.createElement('div');
+  printRoot.id = PRINT_ROOT_ID;
+  printRoot.setAttribute('dir', 'rtl');
+  printRoot.style.textAlign = 'center';
+  printRoot.style.padding = '16px';
+
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  heading.style.fontFamily = "'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
+  heading.style.fontSize = '18px';
+  heading.style.fontWeight = '800';
+  heading.style.color = '#15489E';
+  heading.style.marginBottom = '12px';
+
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  img.alt = title;
+  img.style.maxWidth = '100%';
+  img.style.height = 'auto';
+  img.style.display = 'block';
+  img.style.margin = '0 auto';
+  img.style.border = '1px solid #CBD5E1';
+  img.style.borderRadius = '8px';
+
+  const footer = document.createElement('p');
+  footer.textContent = 'تطبيق سؤال وجواب - الإدريسي';
+  footer.style.fontSize = '12px';
+  footer.style.color = '#475569';
+  footer.style.marginTop = '10px';
+
+  printRoot.appendChild(heading);
+  printRoot.appendChild(img);
+  printRoot.appendChild(footer);
+  document.body.appendChild(printRoot);
+  document.body.classList.add(PRINTING_BODY_CLASS);
+
+  const start = async () => {
+    await new Promise<void>((resolve) => {
+      if (img.complete) {
+        resolve();
+        return;
+      }
+      img.addEventListener('load', () => resolve(), { once: true });
+      img.addEventListener('error', () => resolve(), { once: true });
+      window.setTimeout(resolve, 1500);
+    });
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+    });
+
+    const cleanup = () => clearActivePrintRoot();
+    activePrintCleanupListener = cleanup;
+    window.addEventListener('afterprint', cleanup);
+    activePrintCleanupTimer = window.setTimeout(cleanup, 120000);
+
+    const nativePlugin = getNativeDeviceTools();
+    if (nativePlugin?.printCurrentPage) {
+      try {
+        await nativePlugin.printCurrentPage({ jobName: title });
+        return;
+      } catch {
+        // Fall through
+      }
+    }
+
+    try {
+      window.print();
+    } catch {
+      onNotice?.('تعذّرت الطباعة المباشرة على هذا المتصفح — يمكنك حفظ الصورة ثم طباعتها.');
+      cleanup();
+    }
+  };
+
+  void start();
+}
+
+export { renderSvgToPngDataUrl };

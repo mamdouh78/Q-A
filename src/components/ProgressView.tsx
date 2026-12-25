@@ -34,10 +34,12 @@ import type {
   StudentProfile,
   StudyQuestion,
 } from '../types';
+import { loadCompletedStudyBookIds } from '../data/studyBooksData';
 import { CertificatePanel } from './CertificatePanel';
 import { HomeRewardsPanel } from './HomeRewardsPanel';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { StudyPlannerPanel } from './StudyPlannerPanel';
+import { WeeklyReportCardPanel } from './WeeklyReportCardPanel';
 
 interface ProgressViewProps {
   grades: GradeDefinition[];
@@ -57,7 +59,7 @@ interface ProgressViewProps {
   onReviewInStudyBook?: (q: StudyQuestion) => void;
 }
 
-type ProgressTab = 'kids' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
+type ProgressTab = 'kids' | 'weekly' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
 
 function renderBadgeIcon(key: StudentBadge['iconKey']) {
   switch (key) {
@@ -258,6 +260,7 @@ export function ProgressView({
         <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-xl">
           {[
             { id: 'kids' as const, label: `الأبناء والدوري (${toArabicDigits(students.length)})` },
+            { id: 'weekly' as const, label: 'التقرير الأسبوعي' },
             { id: 'badges' as const, label: `الشارات (${toArabicDigits(honor.unlockedCount)}/${toArabicDigits(honor.badges.length)})` },
             { id: 'rewards' as const, label: 'المكافآت' },
             { id: 'certificate' as const, label: 'شهادة التفوق' },
@@ -493,7 +496,27 @@ export function ProgressView({
         </div>
       )}
 
-      {/* ================= TAB 2: HONOR BOARD & 10 BADGES ================= */}
+      {/* ================= TAB 2: WEEKLY SHAREABLE REPORT CARD ================= */}
+      {activeTab === 'weekly' && (() => {
+        const targetStudent =
+          reportScope === 'all'
+            ? activeStudent
+            : students.find((s) => s.id === reportScope) || activeStudent;
+        const completedCount = loadCompletedStudyBookIds(targetStudent?.id).length;
+        return (
+          <WeeklyReportCardPanel
+            student={targetStudent}
+            fallbackName={scopeLabel}
+            grades={grades}
+            progressList={Object.values(progressByQuestion)}
+            attempts={scopedAttempts}
+            completedBookCount={completedCount}
+            generalStreakDays={honor.streakDays}
+          />
+        );
+      })()}
+
+      {/* ================= TAB 3: HONOR BOARD & 10 BADGES ================= */}
       {activeTab === 'badges' && (
         <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">

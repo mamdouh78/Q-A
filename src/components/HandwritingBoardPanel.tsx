@@ -1,6 +1,6 @@
-import { Download, Eraser, PenTool, Share2, Trash2, Undo2, X } from 'lucide-react';
+import { Download, Eraser, PenTool, Printer, Share2, Trash2, Undo2, X } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
-import { exportBlobSafely, shareImageBlobOrFallback } from '../lib/printAndExport';
+import { exportBlobSafely, shareImageBlobOrFallback, triggerPrintImageDataUrl } from '../lib/printAndExport';
 
 type PaperStyle = 'arabic_lines' | 'english_lines' | 'math_grid' | 'blank';
 
@@ -145,14 +145,14 @@ export function HandwritingBoardPanel() {
     setCanUndo(false);
   };
 
-  const handleDownload = async () => {
+  const buildExportCanvas = (): HTMLCanvasElement | null => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const out = document.createElement('canvas');
     out.width = canvas.width;
     out.height = canvas.height;
     const octx = out.getContext('2d');
-    if (!octx) return;
+    if (!octx) return null;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     octx.fillStyle = '#FFFDF7';
@@ -213,6 +213,21 @@ export function HandwritingBoardPanel() {
     }
 
     octx.drawImage(canvas, 0, 0);
+    return out;
+  };
+
+  const handlePrintDrawing = () => {
+    const out = buildExportCanvas();
+    if (!out) return;
+    triggerPrintImageDataUrl(out.toDataURL('image/png'), 'سبورة الكتابة والخط — الإدريسي', (msg) => {
+      setExportStatus(msg);
+      window.setTimeout(() => setExportStatus(null), 5000);
+    });
+  };
+
+  const handleDownload = async () => {
+    const out = buildExportCanvas();
+    if (!out) return;
 
     const blob = await new Promise<Blob | null>((resolve) => {
       out.toBlob((b) => resolve(b), 'image/png');
@@ -361,6 +376,14 @@ export function HandwritingBoardPanel() {
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             مسح
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintDrawing}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/60 text-[#B45309] text-xs font-semibold hover:bg-[#FEF3C7] cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+            طباعة الرسم
           </button>
           <button
             type="button"

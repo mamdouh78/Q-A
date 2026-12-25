@@ -508,7 +508,7 @@ function AlIdrisiApp() {
                 : {}),
           }));
         }
-        if (!existingId) {
+        if (!existingId || existingId === activeStudentId) {
           setSelectedGradeId(saved.gradeId);
         }
       };

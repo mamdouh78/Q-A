@@ -1,6 +1,12 @@
-import { Download, FlaskConical, Maximize2, Share2, Sparkles, Sun, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, FlaskConical, Maximize2, Printer, Share2, Sparkles, Sun, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { exportSvgElementAsPng, exportSvgElementAsSvg, shareImageBlobOrFallback } from '../lib/printAndExport';
+import {
+  exportSvgElementAsPng,
+  exportSvgElementAsSvg,
+  renderSvgToPngDataUrl,
+  shareImageBlobOrFallback,
+  triggerPrintImageDataUrl,
+} from '../lib/printAndExport';
 import { RealAfricaAtlas, RealArabWorldAtlas, RealEgyptAtlas, RealWorldAtlas } from './RealAtlasMaps';
 import { SOCIAL_HISTORY_EXTRA_IDS, renderSocialHistoryOrExtraDiagram } from './SocialHistoryDiagrams';
 
@@ -65,6 +71,20 @@ export function LessonDiagram({
     } else {
       setExportNotice('تعذّر تصدير الرسم على هذا المتصفح.');
     }
+  };
+
+  const handlePrintDiagram = async () => {
+    const svg = findDiagramSvg();
+    if (!svg) {
+      setExportNotice('تعذّر العثور على الرسم للطباعة.');
+      return;
+    }
+    const pngUrl = await renderSvgToPngDataUrl(svg, 3);
+    if (!pngUrl) {
+      setExportNotice('تعذّر تجهيز الرسم للطباعة — جرّب زر «تصدير الرسم» ثم اطبع الصورة.');
+      return;
+    }
+    triggerPrintImageDataUrl(pngUrl, title || headerLabel, (msg) => setExportNotice(msg));
   };
 
   const renderSvg = () => {
@@ -797,6 +817,16 @@ export function LessonDiagram({
           <div className="no-print flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => void handlePrintDiagram()}
+              title="طباعة الرسم أو الخريطة مباشرة"
+              aria-label="طباعة الرسم"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/50 text-[#B45309] text-[11px] font-bold hover:bg-[#FEF3C7] transition-colors cursor-pointer"
+            >
+              <Printer className="w-3 h-3" aria-hidden="true" />
+              طباعة الرسم
+            </button>
+            <button
+              type="button"
               onClick={() => void handleExportDiagram('png')}
               title="تصدير الرسم كصورة PNG"
               aria-label="تصدير الرسم كصورة"
@@ -893,6 +923,14 @@ export function LessonDiagram({
               </span>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handlePrintDiagram()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#B45309] text-white text-xs font-bold hover:opacity-95 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  طباعة
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleExportDiagram('png')}

@@ -13,16 +13,22 @@ import {
   Eye,
   EyeOff,
   FilePlus2,
+  FileText,
+  Flame,
   Hand,
   Headphones,
   HelpCircle,
   Lightbulb,
   ListChecks,
+  Pause,
   PenLine,
+  Play,
   Printer,
   RotateCcw,
   Scale,
   Search,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Star,
   Trash2,
@@ -55,9 +61,19 @@ import {
 } from '../lib/soundEffects';
 import { addBonusStars } from '../lib/starBank';
 import { downloadPrintableHtml, triggerSmartPrint } from '../lib/printAndExport';
+import { speakSmart, stopAllSpeech } from '../lib/speech';
+import {
+  type StudentStudyTracker,
+  computeStudentStreakDays,
+  getLast7DaysStrip,
+  loadStudentStudyTracker,
+  recordStudentReadingActivity,
+  toggleBookMasteredManual,
+} from '../lib/studyTracker';
 import { buildGeneratedStudyBooks } from '../data/studyBooksGenerator';
 import type { GradeDefinition, StudentProfile, StudyQuestion, StudyTerm, TermFilter } from '../types';
 import { CelebrationOverlay } from './CelebrationOverlay';
+import { ExamNightMegaBooklet } from './ExamNightMegaBooklet';
 import { speakText, stopSpeaking } from './InteractiveExamLab';
 import { LessonDiagram } from './LessonDiagram';
 
@@ -256,6 +272,21 @@ export function StudyBookView({
   const [pickedFillRuleOption, setPickedFillRuleOption] = useState<string | null>(null);
   const [mistakeBannerTopic, setMistakeBannerTopic] = useState<string | null>(null);
 
+  // Per-student unit mastery checklist & daily reading streak tracker
+  const [studyTracker, setStudyTracker] = useState<StudentStudyTracker>(() =>
+    loadStudentStudyTracker(activeStudent?.id),
+  );
+  const [megaBookletOpen, setMegaBookletOpen] = useState(false);
+
+  // Hands-free Auto-Play Audio Flashcards state
+  const [autoPlayActive, setAutoPlayActive] = useState(false);
+  const [autoPlayIdx, setAutoPlayIdx] = useState(0);
+  const [autoPlayPhase, setAutoPlayPhase] = useState<'idle' | 'question' | 'thinking' | 'answer'>('idle');
+  const [autoPlayDelaySec, setAutoPlayDelaySec] = useState<3 | 5 | 8>(3);
+  const [autoPlayCountdown, setAutoPlayCountdown] = useState(0);
+  const autoPlayRunIdRef = useRef(0);
+  const autoPlayTimerRef = useRef<number | null>(null);
+
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [celebrationMsg, setCelebrationMsg] = useState('');
 
@@ -285,13 +316,62 @@ export function StudyBookView({
     }
   }, [defaultGradeId, grades, gradeId]);
 
+  // Keep «ذاكرلي» automatically synced to the active student's profile & grade level
+  useEffect(() => {
+    if (!activeStudent) return;
+    if (activeStudent.gradeId && grades.some((g) => g.id === activeStudent.gradeId)) {
+      setGradeId(activeStudent.gradeId);
+      setSubjectFilter('all');
+    }
+    setOpenBookId((currOpenId) => {
+      if (!currOpenId) return null;
+      const openItem = allBooks.find((b) => b.id === currOpenId);
+      if (openItem && openItem.gradeId !== activeStudent.gradeId) {
+        return null;
+      }
+      return currOpenId;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStudent?.id, activeStudent?.gradeId, grades]);
+
+  const stopAutoPlay = () => {
+    autoPlayRunIdRef.current += 1;
+    if (autoPlayTimerRef.current !== null) {
+      window.clearTimeout(autoPlayTimerRef.current);
+      autoPlayTimerRef.current = null;
+    }
+    stopAllSpeech();
+    setAutoPlayActive(false);
+    setAutoPlayPhase('idle');
+    setAutoPlayCountdown(0);
+  };
+
   useEffect(() => {
     setCompletedIds(loadCompletedStudyBookIds(activeStudent?.id));
     setFavoriteIds(loadFavoriteIds(activeStudent?.id));
     setLastOpened(loadLastOpenedBook(activeStudent?.id));
+    setStudyTracker(loadStudentStudyTracker(activeStudent?.id));
+    if (openBookId) {
+      setMasteredFlashcards(loadFlashMastery(openBookId, activeStudent?.id));
+    }
+  }, [activeStudent?.id, openBookId]);
+
+  useEffect(() => {
+    const syncTracker = () => setStudyTracker(loadStudentStudyTracker(activeStudent?.id));
+    window.addEventListener('alidrisi:study-tracker-updated', syncTracker);
+    return () => window.removeEventListener('alidrisi:study-tracker-updated', syncTracker);
   }, [activeStudent?.id]);
 
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    return () => {
+      autoPlayRunIdRef.current += 1;
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+      }
+      stopAllSpeech();
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -384,7 +464,126 @@ export function StudyBookView({
     });
   };
 
+  const isBookMastered = (bookId: string) =>
+    completedIds.includes(bookId) || studyTracker.masteredBookIds.includes(bookId);
+
+  const handleToggleUnitMastery = (bookId: string) => {
+    const res = toggleBookMasteredManual(bookId, activeStudent?.id);
+    setStudyTracker(res.tracker);
+    if (res.isMastered) {
+      playCorrectSound();
+    }
+  };
+
+  const runAutoPlayCard = (
+    cards: NonNullable<StudyBookLesson['examQaBank']>,
+    idx: number,
+    lang: 'ar' | 'en',
+    delaySec: 3 | 5 | 8,
+    runId: number,
+  ) => {
+    if (autoPlayRunIdRef.current !== runId) return;
+    if (idx >= cards.length) {
+      stopAutoPlay();
+      setCelebrationMsg('أحسنت! أنهيت الاستماع التلقائي لجميع بطاقات الدرس!');
+      setCelebrationKey((k) => k + 1);
+      return;
+    }
+
+    const card = cards[idx];
+    setAutoPlayActive(true);
+    setAutoPlayIdx(idx);
+    setAutoPlayPhase('question');
+    setAutoPlayCountdown(0);
+    setRevealedFlashcards((prev) => ({ ...prev, [idx]: false }));
+
+    const domEl = document.getElementById(`flashcard-item-${idx}`);
+    domEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    const startThinkingPhase = () => {
+      if (autoPlayRunIdRef.current !== runId) return;
+      setAutoPlayPhase('thinking');
+      let remaining = delaySec;
+      setAutoPlayCountdown(remaining);
+
+      const tick = () => {
+        if (autoPlayRunIdRef.current !== runId) return;
+        remaining -= 1;
+        if (remaining > 0) {
+          setAutoPlayCountdown(remaining);
+          autoPlayTimerRef.current = window.setTimeout(tick, 1000);
+        } else {
+          setAutoPlayCountdown(0);
+          setAutoPlayPhase('answer');
+          setRevealedFlashcards((prev) => ({ ...prev, [idx]: true }));
+
+          let answerHandled = false;
+          const finishAnswer = () => {
+            if (answerHandled || autoPlayRunIdRef.current !== runId) return;
+            answerHandled = true;
+            if (autoPlayTimerRef.current !== null) {
+              window.clearTimeout(autoPlayTimerRef.current);
+              autoPlayTimerRef.current = null;
+            }
+            autoPlayTimerRef.current = window.setTimeout(() => {
+              runAutoPlayCard(cards, idx + 1, lang, delaySec, runId);
+            }, 900);
+          };
+
+          const answerText = lang === 'en' ? `Answer: ${card.answer}` : `الإجابة: ${card.answer}`;
+          const ok = speakSmart(answerText, {
+            lang,
+            onEnd: finishAnswer,
+            onError: finishAnswer,
+          });
+          // Fallback timeout in case TTS engine never fires onEnd
+          const estMs = ok ? Math.min(18000, Math.max(3500, answerText.length * 110)) : 2800;
+          autoPlayTimerRef.current = window.setTimeout(finishAnswer, estMs);
+        }
+      };
+
+      autoPlayTimerRef.current = window.setTimeout(tick, 1000);
+    };
+
+    let questionHandled = false;
+    const finishQuestion = () => {
+      if (questionHandled || autoPlayRunIdRef.current !== runId) return;
+      questionHandled = true;
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+        autoPlayTimerRef.current = null;
+      }
+      startThinkingPhase();
+    };
+
+    const qText = card.question;
+    const qOk = speakSmart(qText, {
+      lang,
+      onEnd: finishQuestion,
+      onError: finishQuestion,
+    });
+    const estQMs = qOk ? Math.min(16000, Math.max(3000, qText.length * 110)) : 2200;
+    autoPlayTimerRef.current = window.setTimeout(finishQuestion, estQMs);
+  };
+
+  const handleStartAutoPlay = (startIdx = 0) => {
+    if (!openBook?.examQaBank?.length) return;
+    stopSpeaking();
+    setSpeakingPage(false);
+    setSpeakingPointKey(null);
+    autoPlayRunIdRef.current += 1;
+    if (autoPlayTimerRef.current !== null) {
+      window.clearTimeout(autoPlayTimerRef.current);
+      autoPlayTimerRef.current = null;
+    }
+    const nextRunId = autoPlayRunIdRef.current;
+    const safeIdx = ((startIdx % openBook.examQaBank.length) + openBook.examQaBank.length) % openBook.examQaBank.length;
+    const lang = openBook.subjectId === 'english' ? 'en' : 'ar';
+    runAutoPlayCard(openBook.examQaBank, safeIdx, lang, autoPlayDelaySec, nextRunId);
+  };
+
   const openLessonBook = (book: StudyBookLesson, initialPage = 0, fromTopicBanner?: string | null) => {
+    stopAutoPlay();
     stopSpeaking();
     setSpeakingPage(false);
     setSpeakingPointKey(null);
@@ -402,6 +601,8 @@ export function StudyBookView({
     setMasteredFlashcards(loadFlashMastery(book.id, activeStudent?.id));
     setPickedFillRuleOption(null);
     setMistakeBannerTopic(fromTopicBanner ?? null);
+    const updatedTracker = recordStudentReadingActivity(activeStudent?.id, 2);
+    setStudyTracker(updatedTracker);
     const lastInfo: LastOpenedBook = { bookId: book.id, pageIdx: initialPage };
     setLastOpened(lastInfo);
     saveLastOpenedBook(lastInfo, activeStudent?.id);
@@ -457,6 +658,7 @@ export function StudyBookView({
 
   const flipToPage = (nextPage: number) => {
     if (nextPage === pageIdx || nextPage < 0 || nextPage > 2) return;
+    stopAutoPlay();
     stopSpeaking();
     setSpeakingPage(false);
     setSpeakingPointKey(null);
@@ -818,6 +1020,7 @@ export function StudyBookView({
           <button
             type="button"
             onClick={() => {
+              stopAutoPlay();
               stopSpeaking();
               setSpeakingPage(false);
               setOpenBookId(null);
@@ -934,7 +1137,7 @@ export function StudyBookView({
                   window.setTimeout(() => {
                     void downloadPrintableHtml(
                       'studybook-print-sheet',
-                      `${openBook.title} — ملزمة كاملة`,
+                      `${openBook.title} — ${activeStudent ? activeStudent.name : 'ملزمة كاملة'}`,
                       `alidrisi-${openBook.title}`,
                     ).then((ok) => {
                       setPrintAllMode(false);
@@ -943,11 +1146,11 @@ export function StudyBookView({
                         window.setTimeout(() => setPrintNotice(null), 5000);
                       }
                     });
-                  }, 150);
+                  }, 180);
                 });
               }}
               title="حفظ نسخة جاهزة للطباعة أو المذاكرة بدون إنترنت"
-              className="hidden md:inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-canvas border border-border-hairline text-xs font-bold text-ink-muted hover:text-accent hover:border-accent transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-canvas border border-border-hairline text-xs font-bold text-ink-muted hover:text-accent hover:border-accent transition-colors cursor-pointer"
             >
               حفظ للطباعة
             </button>
@@ -1072,27 +1275,52 @@ export function StudyBookView({
             style={bookZoom !== 1 ? { zoom: bookZoom } : undefined}
           >
             {/* Page Header */}
-            <header className="border-b border-[#E7DEC8] pb-3.5 flex flex-wrap items-start justify-between gap-2">
-              <div className="space-y-1 min-w-0">
-                <p className="text-[11px] sm:text-xs font-bold text-[#15489E]">
-                  {subject?.name || 'مادة دراسية'} · {bookGrade?.shortName || ''} · {TERM_LABELS[openBook.term]}
-                </p>
-                <h1 className="font-display text-lg sm:text-2xl font-extrabold text-[#0F172A] leading-snug">
-                  {openBook.title}
-                </h1>
-                <p className="text-xs sm:text-sm text-[#475569]">{openBook.subtitle}</p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 text-xs font-bold">
-                {isCompleted && (
-                  <span className="inline-flex items-center gap-1 text-[#047857]">
-                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                    مكتمل
+            <header className="border-b border-[#E7DEC8] pb-3.5 space-y-2">
+              {activeStudent && (
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#EEF4FF] border border-[#C7DAFA] rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-bold text-[#1E3A8A]">
+                  <span>
+                    ملزمة الطالب/ـة: <strong>{activeStudent.name}</strong> ·{' '}
+                    {grades.find((g) => g.id === activeStudent.gradeId)?.name || bookGrade?.name || ''}
                   </span>
-                )}
-                <span className="text-[#64748B] tabular-nums">
-                  صفحة {toArabicDigits(pageIdx + 1)} / {toArabicDigits(totalPages)}
-                </span>
+                  {activeStudent.educationTrack === 'azhar' && (
+                    <span className="text-[#047857] font-extrabold">تعليم أزهري</span>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[11px] sm:text-xs font-bold text-[#15489E]">
+                    {subject?.name || 'مادة دراسية'} · {bookGrade?.shortName || ''} · {TERM_LABELS[openBook.term]}
+                  </p>
+                  <h1 className="font-display text-lg sm:text-2xl font-extrabold text-[#0F172A] leading-snug">
+                    {openBook.title}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#475569]">{openBook.subtitle}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleUnitMastery(openBook.id)}
+                    className={`no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition-colors cursor-pointer ${
+                      isBookMastered(openBook.id)
+                        ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#047857]'
+                        : 'bg-white border-[#CBD5E1] text-[#475569] hover:border-[#047857] hover:text-[#047857]'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    {isBookMastered(openBook.id) ? 'وحدة متقَنة ✓' : 'تحديد كمُتقَنة'}
+                  </button>
+                  {isCompleted && (
+                    <span className="hidden print:inline-flex items-center gap-1 text-[#047857]">
+                      مكتمل
+                    </span>
+                  )}
+                  <span className="text-[#64748B] tabular-nums">
+                    صفحة {toArabicDigits(pageIdx + 1)} / {toArabicDigits(totalPages)}
+                  </span>
+                </div>
               </div>
             </header>
 
@@ -1315,17 +1543,94 @@ export function StudyBookView({
                         </button>
                       </div>
 
+                      {/* Hands-Free Auto-Play Audio Flashcards Bar */}
+                      <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-[#F0F9FF] border border-[#BAE6FD] rounded-xl px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => (autoPlayActive ? stopAutoPlay() : handleStartAutoPlay(autoPlayIdx))}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                              autoPlayActive
+                                ? 'bg-[#DC2626] text-white'
+                                : 'bg-[#0284C7] text-white hover:opacity-95'
+                            }`}
+                          >
+                            {autoPlayActive ? (
+                              <>
+                                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                                إيقاف الاستماع التلقائي
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                                استماع تلقائي للبطاقات
+                              </>
+                            )}
+                          </button>
+
+                          {autoPlayActive && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleStartAutoPlay(autoPlayIdx - 1)}
+                                aria-label="البطاقة السابقة"
+                                className="p-1.5 rounded-lg bg-white border border-[#BAE6FD] text-[#0369A1] hover:bg-[#E0F2FE] cursor-pointer"
+                              >
+                                <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartAutoPlay(autoPlayIdx + 1)}
+                                aria-label="البطاقة التالية"
+                                className="p-1.5 rounded-lg bg-white border border-[#BAE6FD] text-[#0369A1] hover:bg-[#E0F2FE] cursor-pointer"
+                              >
+                                <SkipBack className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
+
+                          <span className="text-[11px] font-bold text-[#0C4A6E]">
+                            {autoPlayPhase === 'question' && `بطاقة ${toArabicDigits(autoPlayIdx + 1)}: جاري قراءة السؤال...`}
+                            {autoPlayPhase === 'thinking' && `فكّر في الإجابة... (${toArabicDigits(autoPlayCountdown)} ث)`}
+                            {autoPlayPhase === 'answer' && `جاري قراءة الإجابة النموذجية...`}
+                            {autoPlayPhase === 'idle' && 'يقرأ السؤال، ينتظرك تفكر، ثم يكشف ويقرأ الإجابة'}
+                          </span>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0369A1]">
+                          <span>مهلة التفكير:</span>
+                          {([3, 5, 8] as const).map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => setAutoPlayDelaySec(sec)}
+                              className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                                autoPlayDelaySec === sec
+                                  ? 'bg-[#0284C7] text-white'
+                                  : 'bg-white border border-[#BAE6FD] text-[#0369A1]'
+                              }`}
+                            >
+                              {toArabicDigits(sec)}ث
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {openBook.examQaBank.map((card, fIdx) => {
                           const isShown = Boolean(revealedFlashcards[fIdx]) || printAllMode;
                           const isMastered = Boolean(masteredFlashcards[fIdx]);
+                          const isAutoCurrent = autoPlayActive && autoPlayIdx === fIdx;
                           return (
                             <div
+                              id={`flashcard-item-${fIdx}`}
                               key={fIdx}
-                              className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
-                                isMastered
-                                  ? 'bg-[#ECFDF5] border-[#6EE7B7]'
-                                  : 'bg-[#F8FAFC] border-[#CBD5E1]'
+                              className={`rounded-xl border p-3.5 space-y-2.5 transition-all ${
+                                isAutoCurrent
+                                  ? 'bg-[#E0F2FE]/60 border-[#0284C7] ring-2 ring-[#0284C7]/40'
+                                  : isMastered
+                                    ? 'bg-[#ECFDF5] border-[#6EE7B7]'
+                                    : 'bg-[#F8FAFC] border-[#CBD5E1]'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -1881,6 +2186,17 @@ export function StudyBookView({
               </div>
             )}
 
+            {printAllMode && (
+              <div className="pt-4 mt-4 border-t border-[#CBD5E1] flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+                <span>
+                  {activeStudent
+                    ? `أُعدّت هذه الملزمة للطالب/ـة: ${activeStudent.name} (${grades.find((g) => g.id === activeStudent.gradeId)?.shortName || ''})`
+                    : 'سؤال وجواب - الإدريسي · العام الدراسي ٢٠٢٦/٢٠٢٧'}
+                </span>
+                <span>توقيع ولي الأمر: ..............................</span>
+              </div>
+            )}
+
             {/* Book Footer Page-Flip Controls */}
             <footer className="no-print pt-4 border-t border-[#E7DEC8] flex items-center justify-between gap-2">
               <button
@@ -1942,7 +2258,9 @@ export function StudyBookView({
   }
 
   // ===================== SHELF VIEW (ALL LESSON BOOKS) =====================
-  const completedInGradeCount = filteredBooks.filter((b) => completedIds.includes(b.id)).length;
+  const completedInGradeCount = filteredBooks.filter((b) => isBookMastered(b.id)).length;
+  const readingStreakDays = computeStudentStreakDays(studyTracker);
+  const last7Strip = getLast7DaysStrip(studyTracker);
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 space-y-5">
@@ -1961,6 +2279,15 @@ export function StudyBookView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setMegaBookletOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] text-white text-xs sm:text-sm font-extrabold hover:bg-[#B45309] transition-colors cursor-pointer"
+          >
+            <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ملزمة ليلة الامتحان الشاملة
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAddModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15489E] text-white text-xs sm:text-sm font-bold hover:opacity-95 transition-opacity cursor-pointer"
           >
@@ -1975,11 +2302,131 @@ export function StudyBookView({
           >
             <Users className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
             <span className="text-xs font-bold text-ink">
-              {activeStudent ? activeStudent.name.split(/\s+/)[0] : 'الطالب'}
+              {activeStudent ? activeStudent.name.split(/\s+/)[0] : 'اختر الطالب'}
             </span>
           </button>
         </div>
       </div>
+
+      {/* Personalized Student Binding Banner */}
+      {(() => {
+        const studentGrade = activeStudent
+          ? grades.find((g) => g.id === activeStudent.gradeId)
+          : null;
+        const isViewingOwnGrade = activeStudent ? gradeId === activeStudent.gradeId : true;
+        const totalInStudentGrade = studentGrade
+          ? allBooks.filter((b) => b.gradeId === studentGrade.id).length
+          : 0;
+        const doneInStudentGrade = studentGrade
+          ? allBooks.filter((b) => b.gradeId === studentGrade.id && isBookMastered(b.id)).length
+          : 0;
+        const progressPct =
+          totalInStudentGrade > 0 ? Math.round((doneInStudentGrade / totalInStudentGrade) * 100) : 0;
+
+        if (!activeStudent) {
+          return (
+            <div className="bg-[#EEF4FF] border border-[#BFDBFE] rounded-2xl p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#15489E] text-white flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-extrabold text-[#1E3A8A]">
+                    اربط «ذاكرلي» باسم الطالب وصفه الدراسي
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-[#334155]">
+                    عند اختيار ملف الطالب تُفتح كتب صفه تلقائياً، وتُطبع الملازم باسمه، ويُحفظ تقدمه ومفضلاته بشكل منفصل.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenStudents}
+                className="px-4 py-2 rounded-xl bg-[#15489E] text-white text-xs sm:text-sm font-bold hover:opacity-95 cursor-pointer shrink-0"
+              >
+                اختر أو أضف طالباً
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="bg-surface border border-accent/30 rounded-2xl p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs sm:text-sm font-extrabold text-ink">
+                  مكتبة الطالب/ـة: <span className="text-accent">{activeStudent.name}</span>
+                </span>
+                <span className="text-xs font-bold text-ink-muted">
+                  · {studentGrade?.name || activeGrade?.name || ''}
+                  {activeStudent.educationTrack === 'azhar' ? ' · تعليم أزهري' : ''}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 max-w-2xl">
+                <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                  <div className="flex-1 h-2 rounded-full bg-surface-muted overflow-hidden">
+                    <div
+                      className="h-full bg-accent rounded-full transition-all"
+                      style={{ width: `${Math.max(progressPct > 0 ? 4 : 0, progressPct)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-ink-muted tabular-nums whitespace-nowrap">
+                    أتقنت {toArabicDigits(doneInStudentGrade)} من {toArabicDigits(totalInStudentGrade)} ({toArabicDigits(progressPct)}٪)
+                  </span>
+                </div>
+
+                {/* Daily Reading Streak & 7-Day Activity Strip */}
+                <div className="inline-flex items-center gap-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-2.5 py-1">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#B45309] tabular-nums">
+                    <Flame className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
+                    سلسلة القراءة: {toArabicDigits(readingStreakDays)} يوم
+                  </span>
+                  <div className="inline-flex items-center gap-1" aria-label="نشاط القراءة لآخر ٧ أيام">
+                    {last7Strip.days.map((d) => (
+                      <span
+                        key={d.iso}
+                        title={`${d.iso}${d.active ? ' — تمت المذاكرة' : ''}`}
+                        className={`w-4 h-4 rounded text-[9px] font-extrabold flex items-center justify-center ${
+                          d.active
+                            ? 'bg-[#059669] text-white'
+                            : d.isToday
+                              ? 'bg-white border border-[#D97706] text-[#B45309]'
+                              : 'bg-[#E2E8F0] text-[#64748B]'
+                        }`}
+                      >
+                        {d.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!isViewingOwnGrade && studentGrade && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGradeId(studentGrade.id);
+                    setSubjectFilter('all');
+                    onChangeGrade(studentGrade.id);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/60 text-[#B45309] text-xs font-extrabold hover:bg-[#FEF3C7] cursor-pointer"
+                >
+                  العودة إلى {studentGrade.shortName}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenStudents}
+                className="px-3 py-1.5 rounded-xl bg-accent-soft text-accent text-xs font-bold hover:bg-accent hover:text-white transition-colors cursor-pointer"
+              >
+                تغيير الطالب / الصف
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Filters Card + Instant Search */}
       <div className="bg-surface border border-border-hairline rounded-2xl p-3.5 sm:p-4 space-y-3">
@@ -2202,7 +2649,7 @@ export function StudyBookView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredBooks.map((book) => {
             const sub = SUBJECT_MAP[book.subjectId];
-            const done = completedIds.includes(book.id);
+            const done = isBookMastered(book.id);
             return (
               <div
                 key={book.id}
@@ -2271,6 +2718,20 @@ export function StudyBookView({
                       >
                         <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                         افتح كتاب الدرس وقلّب صفحاته
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleUnitMastery(book.id)}
+                        title={done ? 'إزالة علامة الإتقان' : 'تحديد الوحدة كمُتقَنة'}
+                        aria-label={done ? 'إزالة علامة الإتقان' : 'تحديد الوحدة كمُتقَنة'}
+                        className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                          done
+                            ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#047857]'
+                            : 'border-border-hairline text-ink-muted hover:border-[#047857] hover:text-[#047857]'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                       </button>
 
                       <button
@@ -2518,6 +2979,16 @@ export function StudyBookView({
           </div>
         </div>
       )}
+      {/* Comprehensive Exam-Night Mega Booklet Modal */}
+      <ExamNightMegaBooklet
+        open={megaBookletOpen}
+        onClose={() => setMegaBookletOpen(false)}
+        grade={activeGrade}
+        books={allBooks}
+        activeStudent={activeStudent}
+        masteredBookIds={Array.from(new Set([...completedIds, ...studyTracker.masteredBookIds]))}
+        defaultTerm={termFilter}
+      />
     </div>
   );
 }
