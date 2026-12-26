@@ -1,13 +1,18 @@
 import {
   ArrowLeft,
   Award,
+  BarChart3,
   BookMarked,
   BookOpen,
   ClipboardCheck,
+  Clock,
   Download,
   Flame,
   Gamepad2,
   Info,
+  Languages,
+  NotebookPen,
+  Sparkles,
   Star,
   Users,
 } from 'lucide-react';
@@ -15,24 +20,36 @@ import { useEffect, useState } from 'react';
 import { ACADEMIC_YEAR, STAGE_GROUPS, toArabicDigits } from '../data/grades';
 import { usePWAInstall } from '../hooks/usePWA';
 import { STAR_BANK_EVENT, getTotalAvailableStars } from '../lib/starBank';
-import type { GradeDefinition, StudentProfile, StudyQuestion } from '../types';
+import type { GradeDefinition, StudentProfile, StudyQuestion, StudyTerm, TermFilter } from '../types';
 import {
   DailyChallengeModal,
   isDailyChallengeDoneToday,
   loadDailyChallengeState,
 } from './DailyChallengeModal';
 import { DailyRiddleStrip } from './DailyRiddleStrip';
+import { AcademicIndexHub } from './AcademicIndexHub';
+import type { ExamCenterTarget } from './ExamCenterView';
+import { MidYearVacationHub } from './MidYearVacationHub';
+import { VacationGrandChallengePanel } from './VacationGrandChallengePanel';
+import { VacationStudyPlannerPanel } from './VacationStudyPlannerPanel';
 
 interface HomeViewProps {
   grades: GradeDefinition[];
   questions: StudyQuestion[];
   masteredCount: number;
   selectedGradeId: string;
+  selectedTerm: TermFilter;
   activeStudent: StudentProfile | null;
   onOpenStudents: () => void;
   onSelectGradeAndStudy: (gradeId: string) => void;
+  onChangeGrade: (gradeId: string) => void;
+  onChangeTerm: (term: TermFilter) => void;
   onOpenGrades: () => void;
   onOpenStudyBook: () => void;
+  onOpenStudyBookTarget: (gradeId?: string, subjectId?: string, term?: StudyTerm) => void;
+  onOpenExamCenterTarget: (gradeId?: string, term?: TermFilter) => void;
+  onOpenExamTarget: (target: ExamCenterTarget, gradeId?: string, term?: TermFilter) => void;
+  onOpenProgress: () => void;
   onOpenExams: () => void;
   onOpenOfflineCenter: () => void;
   onOpenAddQuestion: () => void;
@@ -40,7 +57,7 @@ interface HomeViewProps {
   onRecordAnswer?: (q: StudyQuestion, isCorrect: boolean) => void;
 }
 
-type HomeTab = 'hub' | 'grades' | 'download';
+type HomeTab = 'hub' | 'vacation' | 'grades' | 'download';
 
 function SafeImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [failed, setFailed] = useState(false);
@@ -72,11 +89,18 @@ export function HomeView({
   questions,
   masteredCount,
   selectedGradeId,
+  selectedTerm,
   activeStudent,
   onOpenStudents,
   onSelectGradeAndStudy,
+  onChangeGrade,
+  onChangeTerm,
   onOpenGrades,
   onOpenStudyBook,
+  onOpenStudyBookTarget,
+  onOpenExamCenterTarget,
+  onOpenExamTarget,
+  onOpenProgress,
   onOpenExams,
   onOpenOfflineCenter,
   onOpenAddQuestion,
@@ -110,14 +134,16 @@ export function HomeView({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 space-y-4">
           <p className="text-xs font-semibold text-accent">
-            منهج جمهورية مصر العربية · العام الدراسي {ACADEMIC_YEAR}
+            {activeStudent
+              ? `أهلاً يا ${activeStudent.name.split(/\s+/)[0]} · ${activeGrade.shortName} · ${ACADEMIC_YEAR}`
+              : `منهج جمهورية مصر العربية · العام الدراسي ${ACADEMIC_YEAR}`}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl lg:text-[2.2rem] font-extrabold text-ink leading-[1.3]">
             ذاكر كل المواد بأسلوب سؤال وجواب بسيط وتفاعلي
           </h1>
           <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-xl">
-            من الصف الأول الابتدائي حتى الثالث الإعدادي — بنك أسئلة، أوراق تدريب منزلية، تحدي
-            السرعة، سلّم المعرفة، إملاء صوتي، ولوحة شرف لمتابعة الأبناء.
+            من الصف الأول الابتدائي حتى الثالث الإعدادي — فهرس منظم للترمين، ملخصات «ذاكرلي»،
+            اختبارات، قاموس ناطق، ألعاب ذكية، وخطة إجازة نصف العام.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -135,23 +161,15 @@ export function HomeView({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#15489E] text-white text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BookMarked className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ذاكرلي (كتاب الملخصات)
+              كتيّب ذاكرلي
             </button>
             <button
               type="button"
-              onClick={onOpenExams}
+              onClick={() => onOpenExamTarget({ tab: 'speed', openHub: true }, activeGrade.id)}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-surface border border-border-hairline text-sm font-semibold text-ink hover:border-accent hover:text-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              الاختبارات والألعاب
-            </button>
-            <button
-              type="button"
-              onClick={onOpenStudents}
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-accent hover:bg-accent-soft transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {activeStudent ? activeStudent.name.split(/\s+/)[0] : 'حساب الأبناء'}
+              الألعاب والتحديات
             </button>
           </div>
         </div>
@@ -187,7 +205,7 @@ export function HomeView({
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">ألعاب وتحديات</span>
           <span className="font-display text-lg font-extrabold text-accent tabular-nums">
-            {toArabicDigits(20)}
+            {toArabicDigits(25)}
           </span>
         </div>
         <button
@@ -205,36 +223,42 @@ export function HomeView({
         </button>
       </section>
 
-      {/* Compact Daily 5-Question Challenge Strip */}
-      <section className="bg-gradient-to-l from-gold-soft/80 via-surface to-surface border border-gold/35 rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gold text-white flex items-center justify-center shrink-0">
-            <Flame className="w-5 h-5" aria-hidden="true" />
+      {/* Daily Corner: Challenge + Riddle */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7 bg-gradient-to-l from-gold-soft/80 via-surface to-surface border border-gold/35 rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gold text-white flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+                {dailyDone ? 'أنجزت تحدي اليوم! أحسنت يا بطل' : `تحدي اليوم السريع — ${activeGrade.shortName}`}
+              </h2>
+              <p className="text-xs text-ink-muted tabular-nums">
+                ٥ أسئلة متجددة يومياً بالبلالين والتصفيق
+                {dailyState.streak > 0
+                  ? ` · سلسلتك: ${toArabicDigits(dailyState.streak)} ${dailyState.streak === 1 ? 'يوم' : 'أيام'}`
+                  : ' · ابدأ سلسلتك اليوم!'}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
-              {dailyDone ? 'أنجزت تحدي اليوم! أحسنت يا بطل' : `تحدي اليوم السريع — ${activeGrade.shortName}`}
-            </h2>
-            <p className="text-xs text-ink-muted tabular-nums">
-              ٥ أسئلة متجددة يومياً بالبلالين والتصفيق
-              {dailyState.streak > 0
-                ? ` · سلسلتك: ${toArabicDigits(dailyState.streak)} ${dailyState.streak === 1 ? 'يوم' : 'أيام'}`
-                : ' · ابدأ سلسلتك اليوم!'}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setDailyOpen(true)}
+            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              dailyDone
+                ? 'bg-surface border border-gold/40 text-gold hover:bg-gold-soft'
+                : 'bg-gold text-white hover:opacity-90'
+            }`}
+          >
+            <Flame className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {dailyDone ? 'جولة إضافية' : 'ابدأ تحدي اليوم'}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setDailyOpen(true)}
-          className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-            dailyDone
-              ? 'bg-surface border border-gold/40 text-gold hover:bg-gold-soft'
-              : 'bg-gold text-white hover:opacity-90'
-          }`}
-        >
-          <Flame className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {dailyDone ? 'جولة إضافية' : 'ابدأ تحدي اليوم'}
-        </button>
+
+        <div className="lg:col-span-5 flex flex-col justify-center">
+          <DailyRiddleStrip studentId={activeStudent?.id} />
+        </div>
       </section>
 
       <DailyChallengeModal
@@ -247,14 +271,13 @@ export function HomeView({
         onCompleted={() => setDailyRev((n) => n + 1)}
       />
 
-      <DailyRiddleStrip studentId={activeStudent?.id} />
-
       {/* Tab Switcher — Eliminates Long Vertical Scrolling */}
-      <section className="space-y-4">
+      <section className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-xl">
+          <div className="inline-flex items-center gap-1 p-1 bg-surface-muted rounded-xl overflow-x-auto">
             {[
-              { id: 'hub' as const, label: 'أقسام المنصة' },
+              { id: 'hub' as const, label: 'الأقسام والفهرس' },
+              { id: 'vacation' as const, label: 'إجازة نصف العام' },
               { id: 'grades' as const, label: `المراحل والصفوف (${toArabicDigits(grades.length)})` },
               { id: 'download' as const, label: 'التنزيل والأوفلاين' },
             ].map((t) => (
@@ -291,133 +314,243 @@ export function HomeView({
           </div>
         </div>
 
-        {/* Tab 1: Compact 6-Card Hub Grid */}
+        {/* Tab: Vacation Activities */}
+        {activeTab === 'vacation' && (
+          <div className="space-y-6">
+            <MidYearVacationHub
+              gradeId={activeGrade.id}
+              activeStudent={activeStudent}
+              onOpenStudyBook={() => onOpenStudyBookTarget(activeGrade.id, 'all', 'term2')}
+              onOpenGame={(tab) => onOpenExamTarget({ tab, openHub: false }, activeGrade.id)}
+              onOpenGamesHub={() => onOpenExamTarget({ tab: 'speed', openHub: true }, activeGrade.id)}
+            />
+
+            <VacationStudyPlannerPanel activeStudent={activeStudent} />
+
+            <VacationGrandChallengePanel
+              questions={questions}
+              activeStudent={activeStudent}
+              onOpenExams={() => onOpenExamTarget({ tab: 'midyear', openHub: false }, activeGrade.id)}
+            />
+          </div>
+        )}
+
+        {/* Tab 1: Academic Index Hub & Organized 3-Group Shortcuts */}
         {activeTab === 'hub' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <button
-              type="button"
-              onClick={() => onSelectGradeAndStudy(activeGrade.id)}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                <BookOpen className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  بنك الأسئلة والشرح
-                </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  أسئلة وبطاقات تعليمية مشروحة لجميع مواد صفك الدراسي.
-                </p>
-              </div>
-            </button>
+          <div className="space-y-7">
+            <AcademicIndexHub
+              grades={grades}
+              selectedGradeId={activeGrade.id}
+              selectedTerm={selectedTerm}
+              onChangeGrade={onChangeGrade}
+              onChangeTerm={onChangeTerm}
+              onOpenStudyBook={(gId, sId, term) => onOpenStudyBookTarget(gId, sId, term)}
+              onOpenExamCenter={(gId, term) => onOpenExamCenterTarget(gId, term)}
+            />
 
-            <button
-              type="button"
-              onClick={onOpenExams}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-[#F0F5FC] text-[#15489E] flex items-center justify-center shrink-0">
-                <Award className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  أوراق التدريب والشهور
+            {/* Group 1: Study & Exams */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+                  ١. المذاكرة والشرح والامتحانات
                 </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  نماذج ترم أول وثانٍ قابلة للطباعة والكتابة والتصحيح التلقائي.
-                </p>
+                <span className="text-[11px] font-medium text-ink-muted">مرتبط مباشرة بصف {activeGrade.shortName}</span>
               </div>
-            </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectGradeAndStudy(activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                    <BookOpen className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">بنك الأسئلة والشرح</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">بطاقات مشروحة لكل مادة.</p>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={onOpenExams}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-gold-soft text-gold flex items-center justify-center shrink-0">
-                <Gamepad2 className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  الألعاب والتحديات التفاعلية
-                </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  ورقة إنقاذ ليلة الامتحان، تحدي السرعة، سلّم المعرفة، رتّب الجملة، ذاكرة وقاموس ناطق.
-                </p>
-              </div>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyBookTarget(activeGrade.id, 'all')}
+                  className="text-right bg-surface border border-[#93C5FD] rounded-xl p-4 hover:border-[#15489E] transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-[#15489E] text-white flex items-center justify-center shrink-0">
+                    <BookMarked className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-[#15489E]">كتيّب «ذاكرلي»</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">ملخصات وحلول خطوة بخطوة.</p>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={onOpenExams}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  نماذج الكتب والملازم
-                </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  تدريبات بأسلوب كتب الوزارة والأضواء والأستاذ لكل مادة.
-                </p>
-              </div>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'midyear', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-[#F0F5FC] text-[#15489E] flex items-center justify-center shrink-0">
+                    <Award className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">امتحانات نصف العام</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">نماذج شاملة قابلة للطباعة.</p>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={onOpenStudents}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'ministry', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                    <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">نماذج الوزارة والشهور</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">أسلوب كتب الوزارة والملازم.</p>
+                  </div>
+                </button>
               </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  متابعة الأبناء ودوري الإخوة
-                </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  ملفات الأبناء، لوحة الشرف والشارات، وخطة المذاكرة اليومية.
-                </p>
-              </div>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3.5 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-lg bg-surface-muted text-ink flex items-center justify-center shrink-0">
-                <Info className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                  عن التطبيق والمطور
+            {/* Group 2: Games, Languages & Interactive Tools */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+                  ٢. الألعاب واللغات والمهارات
                 </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  م. ممدوح إدريس · برامج الإدريسي · تحديثات التطبيق والتواصل.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'speed', openHub: true }, activeGrade.id)}
+                  className="text-xs font-semibold text-accent hover:underline cursor-pointer"
+                >
+                  عرض الـ ٢٥ نشاط ←
+                </button>
               </div>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenStudyBook}
-              className="text-right bg-gradient-to-l from-[#EEF4FF] to-surface border border-[#93C5FD] rounded-xl p-4 hover:border-[#15489E] transition-colors flex items-start gap-3.5 cursor-pointer sm:col-span-2 lg:col-span-3"
-            >
-              <div className="w-10 h-10 rounded-lg bg-[#15489E] text-white flex items-center justify-center shrink-0">
-                <BookMarked className="w-5 h-5" aria-hidden="true" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'speed', openHub: true }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-gold-soft text-gold flex items-center justify-center shrink-0">
+                    <Gamepad2 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">مركز الألعاب</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">٢٥ لعبة ونشاطاً منظمين بالفئات.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'dictionary', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-sky-100 text-sky-800 flex items-center justify-center shrink-0">
+                    <Languages className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">القاموس الناطق</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">٦٠ كلمة + تهجئة ABC واختبار.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'stories', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">قصص الترم الثاني</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">قصص مشوقة لكل سن دراسي.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'clock', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-rose-100 text-rose-800 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">لعبة الساعة</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">اسحب العقارب بمرونة وسهولة.</p>
+                  </div>
+                </button>
               </div>
-              <div className="min-w-0 space-y-1">
-                <h2 className="font-display text-sm sm:text-base font-extrabold text-[#15489E]">
-                  جديد: قسم «ذاكرلي» — كتاب ملخصات الدروس وحل المسائل خطوة بخطوة
-                </h2>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  افتح كتيّب كل درس وقلّب صفحاته بسهولة: ملخص منظم + شرح إزاي المسألة اتحلّت + تدريبات فورية بالحلول الكاملة.
-                </p>
+            </div>
+
+            {/* Group 3: Progress, Family & App Tools */}
+            <div className="space-y-3">
+              <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+                ٣. المتابعة والأدوات
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenExamTarget({ tab: 'mistakes', openHub: false }, activeGrade.id)}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-orange-100 text-orange-800 flex items-center justify-center shrink-0">
+                    <NotebookPen className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">دفتر الأخطاء</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">راجع الأسئلة التي تحتاج تثبيتاً.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenProgress}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
+                    <BarChart3 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">التقدم والدرجات</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">تقرير الإنجاز لكل مادة وصف.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenStudents}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">الأبناء ودوري الإخوة</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">ملفات الأبناء ولوحة الشرف.</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenAbout}
+                  className="text-right bg-surface border border-border-hairline rounded-xl p-4 hover:border-accent transition-colors flex items-start gap-3 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-surface-muted text-ink flex items-center justify-center shrink-0">
+                    <Info className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-bold text-ink">عن التطبيق والمطور</h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">م. ممدوح إدريس · برامج الإدريسي.</p>
+                  </div>
+                </button>
               </div>
-            </button>
+            </div>
           </div>
         )}
 

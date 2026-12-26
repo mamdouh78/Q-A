@@ -82,7 +82,7 @@ export function FocusTimerPanel() {
   const dashOffset = circumference * (1 - progress);
 
   return (
-    <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6">
+    <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 shadow-2xs">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border-hairline">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
@@ -91,22 +91,28 @@ export function FocusTimerPanel() {
           <div>
             <h2 className="font-display text-lg font-bold text-ink">مؤقت المذاكرة والتركيز الذكي</h2>
             <p className="text-xs text-ink-muted">
-              نظّم وقتك بنظام جلسات التركيز والاستراحة القصيرة بدون تشتت.
+              نظّم وقتك بدقة بنظام جلسات التركيز المخصصة مع تحكم كامل بالوقت.
             </p>
           </div>
         </div>
-        <span className="text-xs font-bold text-accent bg-accent-soft px-3.5 py-1.5 rounded-lg tabular-nums self-start md:self-auto">
-          الجلسات المكتملة: {toArabicDigits(completedSessions)}
-        </span>
+        <div className="flex items-center gap-2 self-start md:self-auto">
+          <span className="text-xs font-bold text-accent bg-accent-soft px-3 py-1.5 rounded-lg tabular-nums">
+            الجلسات المكتملة: {toArabicDigits(completedSessions)}
+          </span>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2 pt-5">
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-4">
         {PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
-            onClick={() => setPresetId(p.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            onClick={() => {
+              setPresetId(p.id);
+              setRunning(false);
+              setJustFinished(false);
+            }}
+            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
               presetId === p.id
                 ? p.isBreak
                   ? 'bg-success text-white'
@@ -120,8 +126,8 @@ export function FocusTimerPanel() {
       </div>
 
       <div className="flex flex-col items-center py-6 space-y-5">
-        <div className="relative w-48 h-48 flex items-center justify-center">
-          <svg className="w-48 h-48 -rotate-90" viewBox="0 0 180 180" aria-hidden="true">
+        <div className="relative w-48 h-48 sm:w-56 sm:h-56 flex items-center justify-center">
+          <svg className="w-full h-full -rotate-90" viewBox="0 0 180 180" aria-hidden="true">
             <circle
               cx="90"
               cy="90"
@@ -146,26 +152,55 @@ export function FocusTimerPanel() {
               }`}
             />
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span dir="ltr" className="font-mono text-4xl font-extrabold text-ink tabular-nums">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span dir="ltr" className="font-mono text-4xl sm:text-5xl font-extrabold text-ink tabular-nums">
               {formatted}
             </span>
-            <span className="text-xs text-ink-muted mt-1">
+            <span className="text-xs font-bold text-ink-muted mt-1">
               {activePreset.isBreak ? 'وقت الراحة' : 'وقت التركيز'}
             </span>
           </div>
         </div>
 
+        {/* Manual Time Fine-Tuning Controls */}
+        <div className="no-print flex items-center gap-1.5 bg-surface-muted border border-border-hairline rounded-xl p-1.5">
+          <span className="text-[11px] font-bold text-ink-muted px-1">تعديل الوقت:</span>
+          <button
+            type="button"
+            onClick={() => setSecondsLeft((s) => Math.max(0, s - 60))}
+            className="px-2 py-1 rounded-lg bg-white border border-border-hairline text-xs font-bold text-ink hover:border-accent cursor-pointer"
+            title="إنقاص دقيقة واحدة"
+          >
+            -١ دقيقة
+          </button>
+          <button
+            type="button"
+            onClick={() => setSecondsLeft((s) => s + 60)}
+            className="px-2 py-1 rounded-lg bg-white border border-border-hairline text-xs font-bold text-ink hover:border-accent cursor-pointer"
+            title="إضافة دقيقة واحدة"
+          >
+            +١ دقيقة
+          </button>
+          <button
+            type="button"
+            onClick={() => setSecondsLeft((s) => s + 300)}
+            className="px-2 py-1 rounded-lg bg-white border border-border-hairline text-xs font-bold text-ink hover:border-accent cursor-pointer"
+            title="إضافة ٥ دقائق"
+          >
+            +٥ دقائق
+          </button>
+        </div>
+
         {justFinished && (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-success-soft text-success text-xs sm:text-sm font-bold">
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-success-soft text-success text-xs sm:text-sm font-extrabold">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             {activePreset.isBreak
               ? 'انتهت الاستراحة! مستعد لجلسة تركيز جديدة؟'
-              : 'أحسنت! أتممت جلسة مذاكرة كاملة — خذ استراحة ٥ دقائق.'}
+              : 'أحسنت! أتممت جلسة مذاكرة كاملة — خذ استراحة قصيرة.'}
           </div>
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => {
@@ -173,7 +208,7 @@ export function FocusTimerPanel() {
               if (secondsLeft === 0) setSecondsLeft(totalSeconds);
               setRunning((r) => !r);
             }}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-accent text-white text-sm font-extrabold hover:bg-accent-hover transition-colors cursor-pointer shadow-sm"
           >
             {running ? (
               <>
@@ -195,10 +230,10 @@ export function FocusTimerPanel() {
               setJustFinished(false);
               setSecondsLeft(totalSeconds);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-canvas border border-border-hairline text-sm font-semibold text-ink hover:border-accent transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-canvas border border-border-hairline text-sm font-bold text-ink hover:border-accent transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
-            إعادة
+            إعادة الضبط
           </button>
         </div>
       </div>

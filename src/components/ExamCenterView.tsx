@@ -54,6 +54,11 @@ import { TreasureBoxPanel } from './TreasureBoxPanel';
 import { UnitConverterPanel } from './UnitConverterPanel';
 import { VoiceDictationPanel } from './VoiceDictationPanel';
 import { WordScramblePanel } from './WordScramblePanel';
+import { EgyptMapQuizPanel } from './EgyptMapQuizPanel';
+import { GrammarLabPanel } from './GrammarLabPanel';
+import { MultiplicationTrainerPanel } from './MultiplicationTrainerPanel';
+import { SelfCheckPrepPanel } from './SelfCheckPrepPanel';
+import { SmartDictationPanel } from './SmartDictationPanel';
 import {
   buildExamWhatsAppText,
   buildWhatsAppShareUrl,
@@ -94,6 +99,14 @@ import type {
   TermFilter,
 } from '../types';
 
+export type ExamSetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'tables' | 'grammar' | 'smartdict' | 'egyptmap' | 'selfcheck' | 'custom';
+type SetupTab = ExamSetupTab;
+
+export interface ExamCenterTarget {
+  tab: ExamSetupTab;
+  openHub?: boolean;
+}
+
 interface ExamCenterViewProps {
   grades: GradeDefinition[];
   questions: StudyQuestion[];
@@ -102,6 +115,8 @@ interface ExamCenterViewProps {
   religionTrack?: ReligionTrack;
   onChangeReligionTrack?: (track: ReligionTrack) => void;
   activeStudent: StudentProfile | null;
+  initialTarget?: ExamCenterTarget | null;
+  onClearTarget?: () => void;
   onOpenStudents: () => void;
   onChangeGrade: (gradeId: string) => void;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
@@ -118,7 +133,6 @@ interface ExamCenterViewProps {
 }
 
 type ExamPhase = 'setup' | 'active' | 'result';
-type SetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'custom';
 type GradingMode = 'end' | 'instant';
 type PaperViewMode = 'paper' | 'single';
 type QuestionMixMode = 'full_paper' | 'objective_only';
@@ -342,6 +356,8 @@ export function ExamCenterView({
   religionTrack = 'both',
   onChangeReligionTrack,
   activeStudent,
+  initialTarget,
+  onClearTarget,
   onOpenStudents,
   onChangeGrade,
   onRecordAnswer,
@@ -356,7 +372,16 @@ export function ExamCenterView({
   const [phase, setPhase] = useState<ExamPhase>('setup');
   const [setupTab, setSetupTab] = useState<SetupTab>('midyear');
   const [interactiveHubOpen, setInteractiveHubOpen] = useState<boolean>(true);
+  const [gameCategory, setGameCategory] = useState<'all' | 'games' | 'lang' | 'math' | 'tools'>('all');
   const [gradeId, setGradeId] = useState<string>(safeDefaultGrade);
+
+  useEffect(() => {
+    if (!initialTarget) return;
+    setPhase('setup');
+    setSetupTab(initialTarget.tab);
+    setInteractiveHubOpen(Boolean(initialTarget.openHub));
+    onClearTarget?.();
+  }, [initialTarget, onClearTarget]);
   const [subjectScope, setSubjectScope] = useState<string>('all');
   const [term, setTerm] = useState<TermFilter>('term1');
   const [desiredCount, setDesiredCount] = useState<number>(15);
@@ -1076,7 +1101,12 @@ export function ExamCenterView({
       setupTab === 'dictionary' ||
       setupTab === 'order' ||
       setupTab === 'timer' ||
-      setupTab === 'mistakes';
+      setupTab === 'mistakes' ||
+      setupTab === 'tables' ||
+      setupTab === 'grammar' ||
+      setupTab === 'smartdict' ||
+      setupTab === 'egyptmap' ||
+      setupTab === 'selfcheck';
 
     const masteredCountForStars = Object.values(progressMap).filter(
       (p) => p.mastery === 'mastered',
@@ -1579,10 +1609,35 @@ export function ExamCenterView({
             </div>
           </div>
         ) : isInteractiveMode && interactiveHubOpen ? (
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* Clean Category Filter Bar for 20 Games */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface border border-border-hairline rounded-xl w-fit max-w-full overflow-x-auto">
+              {[
+                { id: 'all' as const, label: 'الكل (٢٥)' },
+                { id: 'games' as const, label: 'ألعاب وتحديات' },
+                { id: 'lang' as const, label: 'اللغات والقراءة' },
+                { id: 'math' as const, label: 'الرياضيات والعلوم' },
+                { id: 'tools' as const, label: 'المراجعة والأدوات' },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setGameCategory(cat.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    gameCategory === cat.id
+                      ? 'bg-[#15489E] text-white shadow-xs'
+                      : 'text-ink-muted hover:text-ink hover:bg-surface-muted'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
             {(
               [
                 {
+                  catId: 'games' as const,
                   title: 'تحديات وألعاب ممتعة',
                   items: [
                     { id: 'speed' as GameArtworkId, title: 'تحدي السرعة', sub: 'أجب قبل انتهاء الوقت' },
@@ -1593,29 +1648,37 @@ export function ExamCenterView({
                   ],
                 },
                 {
+                  catId: 'lang' as const,
                   title: 'اللغات والقراءة والإملاء',
                   items: [
-                    { id: 'dictionary' as GameArtworkId, title: 'القاموس الناطق', sub: '٣٦ كلمة بنطق بطيء وعادي' },
+                    { id: 'dictionary' as GameArtworkId, title: 'القاموس الناطق', sub: '٦٠ كلمة + تهجئة ABC واختبار' },
+                    { id: 'grammar' as GameArtworkId, title: 'القواعد والإعراب والجرامر', sub: 'قاعدة ومثال محلول وتدريب فوري' },
+                    { id: 'smartdict' as GameArtworkId, title: 'إملاء يومي ذكي', sub: 'مستويات وتصحيح حرف بحرف' },
                     { id: 'dictation' as GameArtworkId, title: 'إملاء صوتي', sub: 'يتضمن كلمات ولي الأمر' },
                     { id: 'scramble' as GameArtworkId, title: 'الحروف المبعثرة', sub: 'كوّن الكلمة عربي/إنجليزي' },
-                    { id: 'stories' as GameArtworkId, title: 'قصص وفهم', sub: 'استمع وحل أسئلة الفهم' },
+                    { id: 'stories' as GameArtworkId, title: 'قصص الاستعداد للترم ٢', sub: 'استمع وحل أسئلة الفهم' },
                     { id: 'order' as GameArtworkId, title: 'رتّب الجملة', sub: 'تركيب الجمل السليم' },
                     { id: 'board' as GameArtworkId, title: 'سبورة الخط', sub: 'تتبّع ورسم وحفظ صورة' },
                   ],
                 },
                 {
-                  title: 'الرياضيات والعلوم والمراجعة',
+                  catId: 'math' as const,
+                  title: 'الرياضيات والعلوم والدراسات',
                   items: [
-                    { id: 'math' as GameArtworkId, title: 'جدول الضرب الناطق', sub: 'نطق كامل وشارات إتقان' },
-                    { id: 'clock' as GameArtworkId, title: 'الساعة الذكية', sub: 'تعلّم قراءة وضبط الوقت' },
+                    { id: 'tables' as GameArtworkId, title: 'جدول الضرب (٦٠ ثانية)', sub: 'استكشاف بصري وتركيز على أخطائك' },
+                    { id: 'math' as GameArtworkId, title: 'الحساب الذهني والضرب الناطق', sub: 'نطق كامل وشارات إتقان' },
+                    { id: 'clock' as GameArtworkId, title: 'الساعة الذكية', sub: 'اسحب العقارب بمرونة وسهولة' },
+                    { id: 'egyptmap' as GameArtworkId, title: 'خريطة مصر التفاعلية', sub: 'اضغط على المعلم الصح على الخريطة' },
                     { id: 'units' as GameArtworkId, title: 'محوّل الوحدات', sub: 'طول وكتلة ووقت وسعة' },
                     { id: 'spot' as GameArtworkId, title: 'المصحّح الصغير', sub: 'اكتشف الخطأ وصحّحه' },
                     { id: 'lab' as GameArtworkId, title: 'توصيل وخرائط وقطع', sub: 'أنشطة تفاعلية متنوعة' },
                   ],
                 },
                 {
+                  catId: 'tools' as const,
                   title: 'الجوائز وأدوات المذاكرة',
                   items: [
+                    { id: 'selfcheck' as GameArtworkId, title: 'صحّح لنفسك (وقت هادئ)', sub: 'نصائح الدرجة النهائية والفخاخ' },
                     { id: 'treasure' as GameArtworkId, title: 'صندوق الكنز', sub: 'افتح الملصقات بالنجوم' },
                     { id: 'examnight' as GameArtworkId, title: 'ليلة الامتحان', sub: 'ورقة إنقاذ ومراجعة مركّزة' },
                     { id: 'mistakes' as GameArtworkId, title: `كراسة الأخطاء (${toArabicDigits(mistakesCountForGrade)})`, sub: 'راجع ما أخطأت فيه' },
@@ -1623,7 +1686,9 @@ export function ExamCenterView({
                   ],
                 },
               ]
-            ).map((group) => (
+            )
+              .filter((g) => gameCategory === 'all' || g.catId === gameCategory)
+              .map((group) => (
               <section key={group.title} className="space-y-2.5">
                 <h2 className="font-display text-sm sm:text-base font-extrabold text-ink px-1">
                   {group.title}
@@ -1721,7 +1786,7 @@ export function ExamCenterView({
         ) : setupTab === 'math' ? (
           <MentalMathPanel studentId={activeStudent?.id} />
         ) : setupTab === 'dictionary' ? (
-          <TalkingDictionaryPanel gradeId={gradeId} />
+          <TalkingDictionaryPanel gradeId={gradeId} studentId={activeStudent?.id} />
         ) : setupTab === 'order' ? (
           <SentenceOrderPanel />
         ) : setupTab === 'timer' ? (
@@ -1731,6 +1796,21 @@ export function ExamCenterView({
             questions={questions}
             progressMap={progressMap}
             gradeId={gradeId}
+            onRecordAnswer={onRecordAnswer}
+          />
+        ) : setupTab === 'tables' ? (
+          <MultiplicationTrainerPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'grammar' ? (
+          <GrammarLabPanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'smartdict' ? (
+          <SmartDictationPanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'egyptmap' ? (
+          <EgyptMapQuizPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'selfcheck' ? (
+          <SelfCheckPrepPanel
+            gradeId={gradeId}
+            questions={questions}
+            studentId={activeStudent?.id}
             onRecordAnswer={onRecordAnswer}
           />
         ) : (

@@ -18,7 +18,12 @@ export type GameArtworkId =
   | 'treasure'
   | 'examnight'
   | 'mistakes'
-  | 'timer';
+  | 'timer'
+  | 'tables'
+  | 'grammar'
+  | 'smartdict'
+  | 'egyptmap'
+  | 'selfcheck';
 
 export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   speed: 'from-sky-100 via-blue-50 to-indigo-100 border-blue-200/80',
@@ -41,6 +46,11 @@ export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   examnight: 'from-indigo-100 via-amber-50 to-yellow-100 border-amber-200/80',
   mistakes: 'from-rose-100 via-orange-50 to-emerald-100 border-rose-200/80',
   timer: 'from-rose-100 via-amber-50 to-sky-100 border-rose-200/80',
+  tables: 'from-amber-100 via-yellow-50 to-emerald-100 border-amber-200/80',
+  grammar: 'from-indigo-100 via-blue-50 to-cyan-100 border-indigo-200/80',
+  smartdict: 'from-teal-100 via-cyan-50 to-emerald-100 border-teal-200/80',
+  egyptmap: 'from-sky-100 via-amber-50 to-emerald-100 border-sky-200/80',
+  selfcheck: 'from-violet-100 via-indigo-50 to-amber-100 border-violet-200/80',
 };
 
 interface GameArtworkProps {
@@ -475,6 +485,69 @@ export function GameArtwork({ id, className = 'w-16 h-16 sm:w-20 sm:h-20' }: Gam
           <circle cx="40" cy="45" r="2.5" fill="#F59E0B" />
           {/* Shine */}
           <circle cx="27" cy="31" r="3" fill="#FDA4AF" />
+        </svg>
+      );
+
+    case 'tables':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="14" y="14" width="52" height="52" rx="10" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.5" />
+          <line x1="31" y1="14" x2="31" y2="66" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="49" y1="14" x2="49" y2="66" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="14" y1="31" x2="66" y2="31" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="14" y1="49" x2="66" y2="49" stroke="#F59E0B" strokeWidth="2" />
+          <circle cx="22.5" cy="22.5" r="4" fill="#15489E" />
+          <circle cx="40" cy="40" r="4" fill="#10B981" />
+          <circle cx="57.5" cy="57.5" r="4" fill="#E11D48" />
+          <text x="40" y="27" textAnchor="middle" fill="#B45309" fontSize="13" fontWeight="900">×</text>
+        </svg>
+      );
+
+    case 'grammar':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="16" y="15" width="48" height="50" rx="8" fill="#FFFFFF" stroke="#15489E" strokeWidth="2.5" />
+          <rect x="16" y="15" width="12" height="50" rx="4" fill="#2563EB" />
+          <line x1="35" y1="28" x2="56" y2="28" stroke="#15489E" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="35" y1="39" x2="52" y2="39" stroke="#60A5FA" strokeWidth="3" strokeLinecap="round" />
+          <line x1="35" y1="50" x2="48" y2="50" stroke="#93C5FD" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="58" cy="54" r="10" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M53.5 54 L56.5 57 L62.5 51" fill="none" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'smartdict':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="14" y="22" width="38" height="40" rx="8" fill="#CCFBF1" stroke="#0F766E" strokeWidth="2.5" />
+          <line x1="22" y1="34" x2="44" y2="34" stroke="#0D9488" strokeWidth="3" strokeLinecap="round" />
+          <line x1="22" y1="45" x2="38" y2="45" stroke="#14B8A6" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="55" cy="30" r="13" fill="#15489E" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M49 30 H54 L59 24 V36 L54 30" fill="#FFFFFF" />
+          <path d="M62 27 C64 29, 64 31, 62 33" fill="none" stroke="#FDE047" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'egyptmap':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="12" y="14" width="56" height="52" rx="10" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2" />
+          <path d="M22 22 H52 L58 58 H22 Z" fill="#FDE68A" stroke="#B45309" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M33 22 L45 22 L39 32 Z" fill="#4ADE80" />
+          <path d="M39 32 Q38 44 42 57" fill="none" stroke="#2563EB" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="40" cy="32" r="5" fill="#E11D48" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'selfcheck':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <circle cx="40" cy="34" r="19" fill="#FEF08A" stroke="#CA8A04" strokeWidth="2.5" />
+          <path d="M33 53 H47 V60 C47 63, 44 65, 40 65 C36 65, 33 63, 33 60 Z" fill="#94A3B8" stroke="#475569" strokeWidth="2" />
+          <path d="M32 34 L38 40 L49 27" fill="none" stroke="#15803D" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <line x1="40" y1="8" x2="40" y2="12" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
+          <line x1="15" y1="34" x2="11" y2="34" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
+          <line x1="65" y1="34" x2="69" y2="34" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
         </svg>
       );
   }

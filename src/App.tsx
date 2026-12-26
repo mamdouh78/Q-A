@@ -2,7 +2,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AboutModal, DEVELOPER_INFO } from './components/AboutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ExamCenterView } from './components/ExamCenterView';
+import { type ExamCenterTarget, ExamCenterView } from './components/ExamCenterView';
 import { GradesView } from './components/GradesView';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -192,6 +192,8 @@ function AlIdrisiApp() {
     subjectId: string;
     unitTitle?: string;
   } | null>(null);
+  const [examCenterTarget, setExamCenterTarget] = useState<ExamCenterTarget | null>(null);
+  const clearExamCenterTarget = useCallback(() => setExamCenterTarget(null), []);
 
   useEffect(() => {
     applyDisplayPrefs(displayPrefs);
@@ -923,15 +925,47 @@ function AlIdrisiApp() {
               questions={visibleQuestions}
               masteredCount={masteredCount}
               selectedGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
+              selectedTerm={selectedTerm}
               activeStudent={activeStudent}
               onOpenStudents={() => setStudentModalOpen(true)}
               onSelectGradeAndStudy={openWorkspaceForGrade}
+              onChangeGrade={handleChangeGrade}
+              onChangeTerm={handleChangeTerm}
               onOpenGrades={() => setActiveView('grades')}
               onOpenStudyBook={() => {
                 setActiveView('studybook');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onOpenStudyBookTarget={(gId, sId, term) => {
+                if (gId) handleChangeGrade(gId);
+                if (term) handleChangeTerm(term);
+                setStudyBookTarget({
+                  gradeId: gId || (selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId),
+                  subjectId: sId || 'all',
+                });
+                setActiveView('studybook');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenExamCenterTarget={(gId, term) => {
+                if (gId) handleChangeGrade(gId);
+                if (term) handleChangeTerm(term);
+                setExamCenterTarget({ tab: 'midyear', openHub: false });
+                setActiveView('exams');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenExamTarget={(target, gId, term) => {
+                if (gId) handleChangeGrade(gId);
+                if (term) handleChangeTerm(term);
+                setExamCenterTarget(target);
+                setActiveView('exams');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenProgress={() => {
+                setActiveView('progress');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onOpenExams={() => {
+                setExamCenterTarget(null);
                 setActiveView('exams');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -987,6 +1021,8 @@ function AlIdrisiApp() {
                 setDisplayPrefs((prev) => ({ ...prev, religionTrack: track }))
               }
               activeStudent={activeStudent}
+              initialTarget={examCenterTarget}
+              onClearTarget={clearExamCenterTarget}
               onOpenStudents={() => setStudentModalOpen(true)}
               onChangeGrade={handleChangeGrade}
               onRecordAnswer={handleRecordQuizAnswer}
