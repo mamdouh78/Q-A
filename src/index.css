@@ -266,8 +266,7 @@ body,
     overflow: visible !important;
   }
   body.alidrisi-printing #alidrisi-print-root img,
-  body.alidrisi-printing #alidrisi-print-root svg,
-  body.alidrisi-printing #alidrisi-print-root section {
+  body.alidrisi-printing #alidrisi-print-root svg {
     break-inside: avoid-page !important;
     page-break-inside: avoid !important;
   }
@@ -480,3 +479,54 @@ body,
   will-change: transform, opacity;
   animation: alidrisi-science-bubble 1.6s ease-in infinite;
 }
+
+/* ================= Student Badge Halo & Laurel Animations ================= */
+@keyframes alidrisi-halo-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes alidrisi-halo-pulse-ring {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes alidrisi-halo-slow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.halo-float {
+  animation: alidrisi-halo-float 3.2s ease-in-out infinite;
+}
+
+.halo-pulse-ring {
+  animation: alidrisi-halo-pulse-ring 2.8s ease-in-out infinite;
+}
+
+.halo-spin-slow {
+  animation: alidrisi-halo-slow-spin 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halo-float,
+  .halo-pulse-ring,
+  .halo-spin-slow {
+    animation: none !important;
+  }
+}
+

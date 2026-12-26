@@ -59,6 +59,13 @@ import { GrammarLabPanel } from './GrammarLabPanel';
 import { MultiplicationTrainerPanel } from './MultiplicationTrainerPanel';
 import { SelfCheckPrepPanel } from './SelfCheckPrepPanel';
 import { SmartDictationPanel } from './SmartDictationPanel';
+import { CustomFlashcardsPanel } from './CustomFlashcardsPanel';
+import { DailyHabitsTrackerPanel } from './DailyHabitsTrackerPanel';
+import { EgyptTimelinePanel } from './EgyptTimelinePanel';
+import { GeometryLabPanel } from './GeometryLabPanel';
+import { HomeRewardsStorePanel } from './HomeRewardsStorePanel';
+import { SpeedReadingLabPanel } from './SpeedReadingLabPanel';
+import { VirtualScienceLabPanel } from './VirtualScienceLabPanel';
 import {
   buildExamWhatsAppText,
   buildWhatsAppShareUrl,
@@ -99,7 +106,7 @@ import type {
   TermFilter,
 } from '../types';
 
-export type ExamSetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'tables' | 'grammar' | 'smartdict' | 'egyptmap' | 'selfcheck' | 'custom';
+export type ExamSetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'tables' | 'grammar' | 'smartdict' | 'egyptmap' | 'selfcheck' | 'habits' | 'sciencelab' | 'speedread' | 'flashcards' | 'geometry' | 'rewards' | 'timeline' | 'custom';
 type SetupTab = ExamSetupTab;
 
 export interface ExamCenterTarget {
@@ -1106,7 +1113,14 @@ export function ExamCenterView({
       setupTab === 'grammar' ||
       setupTab === 'smartdict' ||
       setupTab === 'egyptmap' ||
-      setupTab === 'selfcheck';
+      setupTab === 'selfcheck' ||
+      setupTab === 'habits' ||
+      setupTab === 'sciencelab' ||
+      setupTab === 'speedread' ||
+      setupTab === 'flashcards' ||
+      setupTab === 'geometry' ||
+      setupTab === 'rewards' ||
+      setupTab === 'timeline';
 
     const masteredCountForStars = Object.values(progressMap).filter(
       (p) => p.mastery === 'mastered',
@@ -1613,7 +1627,7 @@ export function ExamCenterView({
             {/* Clean Category Filter Bar for 20 Games */}
             <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface border border-border-hairline rounded-xl w-fit max-w-full overflow-x-auto">
               {[
-                { id: 'all' as const, label: 'الكل (٢٥)' },
+                { id: 'all' as const, label: 'الكل (٣٢)' },
                 { id: 'games' as const, label: 'ألعاب وتحديات' },
                 { id: 'lang' as const, label: 'اللغات والقراءة' },
                 { id: 'math' as const, label: 'الرياضيات والعلوم' },
@@ -1657,6 +1671,7 @@ export function ExamCenterView({
                     { id: 'dictation' as GameArtworkId, title: 'إملاء صوتي', sub: 'يتضمن كلمات ولي الأمر' },
                     { id: 'scramble' as GameArtworkId, title: 'الحروف المبعثرة', sub: 'كوّن الكلمة عربي/إنجليزي' },
                     { id: 'stories' as GameArtworkId, title: 'قصص الاستعداد للترم ٢', sub: 'استمع وحل أسئلة الفهم' },
+                    { id: 'speedread' as GameArtworkId, title: 'القراءة السريعة والطلاقة', sub: 'قياس السرعة وأسئلة الفهم' },
                     { id: 'order' as GameArtworkId, title: 'رتّب الجملة', sub: 'تركيب الجمل السليم' },
                     { id: 'board' as GameArtworkId, title: 'سبورة الخط', sub: 'تتبّع ورسم وحفظ صورة' },
                   ],
@@ -1666,9 +1681,12 @@ export function ExamCenterView({
                   title: 'الرياضيات والعلوم والدراسات',
                   items: [
                     { id: 'tables' as GameArtworkId, title: 'جدول الضرب (٦٠ ثانية)', sub: 'استكشاف بصري وتركيز على أخطائك' },
+                    { id: 'geometry' as GameArtworkId, title: 'مختبر الهندسة والمساحة', sub: 'اسحب الأبعاد وشاهد الخطوات' },
+                    { id: 'sciencelab' as GameArtworkId, title: 'مختبر العلوم الافتراضي', sub: 'دائرة كهربائية وماء ومادة' },
                     { id: 'math' as GameArtworkId, title: 'الحساب الذهني والضرب الناطق', sub: 'نطق كامل وشارات إتقان' },
                     { id: 'clock' as GameArtworkId, title: 'الساعة الذكية', sub: 'اسحب العقارب بمرونة وسهولة' },
                     { id: 'egyptmap' as GameArtworkId, title: 'خريطة مصر التفاعلية', sub: 'اضغط على المعلم الصح على الخريطة' },
+                    { id: 'timeline' as GameArtworkId, title: 'الخط الزمني لتاريخ مصر', sub: 'رتّب الأحداث من الأقدم للأحدث' },
                     { id: 'units' as GameArtworkId, title: 'محوّل الوحدات', sub: 'طول وكتلة ووقت وسعة' },
                     { id: 'spot' as GameArtworkId, title: 'المصحّح الصغير', sub: 'اكتشف الخطأ وصحّحه' },
                     { id: 'lab' as GameArtworkId, title: 'توصيل وخرائط وقطع', sub: 'أنشطة تفاعلية متنوعة' },
@@ -1676,8 +1694,11 @@ export function ExamCenterView({
                 },
                 {
                   catId: 'tools' as const,
-                  title: 'الجوائز وأدوات المذاكرة',
+                  title: 'الجوائز وأدوات المذاكرة والأسرة',
                   items: [
+                    { id: 'habits' as GameArtworkId, title: 'متتبع الصلاة والأذكار', sub: 'عادات يومية وتقرير ٧ أيام' },
+                    { id: 'rewards' as GameArtworkId, title: 'متجر مكافآت البيت', sub: 'استبدل النجوم بمكافآت حقيقية' },
+                    { id: 'flashcards' as GameArtworkId, title: 'صانع البطاقات المخصص', sub: 'أضف وقلّب واطبع بطاقاتك' },
                     { id: 'selfcheck' as GameArtworkId, title: 'صحّح لنفسك (وقت هادئ)', sub: 'نصائح الدرجة النهائية والفخاخ' },
                     { id: 'treasure' as GameArtworkId, title: 'صندوق الكنز', sub: 'افتح الملصقات بالنجوم' },
                     { id: 'examnight' as GameArtworkId, title: 'ليلة الامتحان', sub: 'ورقة إنقاذ ومراجعة مركّزة' },
@@ -1813,6 +1834,23 @@ export function ExamCenterView({
             studentId={activeStudent?.id}
             onRecordAnswer={onRecordAnswer}
           />
+        ) : setupTab === 'habits' ? (
+          <DailyHabitsTrackerPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'sciencelab' ? (
+          <VirtualScienceLabPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'speedread' ? (
+          <SpeedReadingLabPanel gradeId={gradeId} studentId={activeStudent?.id} />
+        ) : setupTab === 'flashcards' ? (
+          <CustomFlashcardsPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'geometry' ? (
+          <GeometryLabPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'rewards' ? (
+          <HomeRewardsStorePanel
+            masteredCount={masteredCountForStars}
+            studentId={activeStudent?.id}
+          />
+        ) : setupTab === 'timeline' ? (
+          <EgyptTimelinePanel studentId={activeStudent?.id} />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <section className="lg:col-span-7 bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">

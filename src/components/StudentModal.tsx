@@ -1,7 +1,20 @@
-import { Check, Pencil, Plus, Trash2, UserCheck, Users, X } from 'lucide-react';
+import { Check, Pencil, Plus, Sparkles, Trash2, UserCheck, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { EducationTrack, GradeDefinition, StudentProfile, StudentReligion } from '../types';
+import { resolveStudentShowcase } from '../lib/studentBadgeShowcase';
+import type {
+  EducationTrack,
+  GradeDefinition,
+  QuestionProgress,
+  QuizAttempt,
+  StudentProfile,
+  StudentReligion,
+} from '../types';
 import { VALIDATION } from '../types';
+import {
+  StudentBadgeHalo,
+  StudentNameBadgesInline,
+  useStudentShowcaseRevision,
+} from './StudentBadgeHalo';
 
 const RELIGION_LABELS: Record<StudentReligion, string> = {
   islam: 'تربية دينية إسلامية',
@@ -36,6 +49,9 @@ interface StudentSwitcherModalProps {
   ) => Promise<StudentProfile>;
   onDeleteStudent: (studentId: string) => Promise<void>;
   onSignInParent: () => void;
+  onOpenShowcase?: (studentId: string) => void;
+  allProgressDocs?: Record<string, QuestionProgress>;
+  quizAttempts?: QuizAttempt[];
 }
 
 export function StudentSwitcherModal({
@@ -52,7 +68,12 @@ export function StudentSwitcherModal({
   onSaveStudent,
   onDeleteStudent,
   onSignInParent,
+  onOpenShowcase,
+  allProgressDocs = {},
+  quizAttempts = [],
 }: StudentSwitcherModalProps) {
+  const showcaseRev = useStudentShowcaseRevision();
+  void showcaseRev;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StudentProfile | null>(null);
   const [name, setName] = useState('');
@@ -212,10 +233,13 @@ export function StudentSwitcherModal({
                 {students.map((st) => {
                   const isActive = st.id === activeStudentId;
                   const confirming = confirmDeleteId === st.id;
+                  const stProg = Object.values(allProgressDocs).filter((p) => p.studentId === st.id);
+                  const stAtt = quizAttempts.filter((a) => a.studentId === st.id);
+                  const stSnapshot = resolveStudentShowcase(st.id, stProg, stAtt);
                   return (
                     <div
                       key={st.id}
-                      className={`p-4 flex flex-wrap items-center justify-between gap-3 ${
+                      className={`p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 ${
                         isActive ? 'bg-accent-soft/50' : 'bg-surface'
                       }`}
                     >
@@ -225,21 +249,25 @@ export function StudentSwitcherModal({
                           onSelectStudent(st.id);
                           onClose();
                         }}
-                        className="flex items-center gap-3 text-right flex-1 min-w-[160px] cursor-pointer"
+                        className="flex items-center gap-3 text-right flex-1 min-w-[180px] cursor-pointer"
                       >
-                        <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
-                            isActive ? 'bg-accent text-white' : 'bg-surface-muted text-ink'
-                          }`}
-                        >
-                          {st.name.slice(0, 1)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-ink truncate">
-                            {st.name}
-                            {isActive && (
-                              <span className="text-xs font-semibold text-accent mr-2">· نشط الآن</span>
-                            )}
+                        <StudentBadgeHalo
+                          studentName={st.name}
+                          snapshot={stSnapshot}
+                          size="sm"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-sm font-bold text-ink truncate">
+                              {st.name}
+                              {isActive && (
+                                <span className="text-xs font-semibold text-accent mr-2">· نشط الآن</span>
+                              )}
+                            </p>
+                            <StudentNameBadgesInline snapshot={stSnapshot} maxBadges={3} />
+                          </div>
+                          <p className="text-[11px] font-semibold text-gold truncate">
+                            {stSnapshot.displayTitle} · {stSnapshot.rankTier.label}
                           </p>
                           <p className="text-xs text-ink-muted truncate">
                             {gradeMap[st.gradeId] || st.gradeId}
@@ -293,6 +321,21 @@ export function StudentSwitcherModal({
                               >
                                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                                 دخول
+                              </button>
+                            )}
+                            {onOpenShowcase && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectStudent(st.id);
+                                  onClose();
+                                  onOpenShowcase(st.id);
+                                }}
+                                aria-label={`هالة أوسمة ${st.name}`}
+                                title="تخصيص صورة البطل وهالة الأوسمة"
+                                className="p-1.5 rounded-lg text-gold hover:bg-gold-soft transition-colors cursor-pointer"
+                              >
+                                <Sparkles className="w-4 h-4" />
                               </button>
                             )}
                             <button

@@ -32,6 +32,9 @@ import type { ExamCenterTarget } from './ExamCenterView';
 import { MidYearVacationHub } from './MidYearVacationHub';
 import { VacationGrandChallengePanel } from './VacationGrandChallengePanel';
 import { VacationStudyPlannerPanel } from './VacationStudyPlannerPanel';
+import { DailyHabitsTrackerPanel } from './DailyHabitsTrackerPanel';
+import { StudentBadgeHalo, StudentNameBadgesInline } from './StudentBadgeHalo';
+import type { StudentShowcaseSnapshot } from '../lib/studentBadgeShowcase';
 
 interface HomeViewProps {
   grades: GradeDefinition[];
@@ -40,7 +43,9 @@ interface HomeViewProps {
   selectedGradeId: string;
   selectedTerm: TermFilter;
   activeStudent: StudentProfile | null;
+  showcaseSnapshot?: StudentShowcaseSnapshot | null;
   onOpenStudents: () => void;
+  onOpenShowcase?: () => void;
   onSelectGradeAndStudy: (gradeId: string) => void;
   onChangeGrade: (gradeId: string) => void;
   onChangeTerm: (term: TermFilter) => void;
@@ -91,7 +96,9 @@ export function HomeView({
   selectedGradeId,
   selectedTerm,
   activeStudent,
+  showcaseSnapshot,
   onOpenStudents,
+  onOpenShowcase,
   onSelectGradeAndStudy,
   onChangeGrade,
   onChangeTerm,
@@ -133,11 +140,48 @@ export function HomeView({
       {/* Compact Split Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 space-y-4">
-          <p className="text-xs font-semibold text-accent">
-            {activeStudent
-              ? `أهلاً يا ${activeStudent.name.split(/\s+/)[0]} · ${activeGrade.shortName} · ${ACADEMIC_YEAR}`
-              : `منهج جمهورية مصر العربية · العام الدراسي ${ACADEMIC_YEAR}`}
-          </p>
+          {activeStudent && showcaseSnapshot ? (
+            <div className="inline-flex flex-wrap items-center gap-3 p-2.5 pl-4 rounded-2xl bg-gradient-to-l from-gold-soft/75 via-surface to-accent-soft/55 border border-gold/30 max-w-full">
+              <StudentBadgeHalo
+                studentName={activeStudent.name}
+                snapshot={showcaseSnapshot}
+                size="md"
+                showEditHint={Boolean(onOpenShowcase)}
+                onClick={onOpenShowcase}
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-display text-sm sm:text-base font-extrabold text-ink truncate max-w-[180px]">
+                    أهلاً يا {activeStudent.name.split(/\s+/)[0]}
+                  </span>
+                  <StudentNameBadgesInline snapshot={showcaseSnapshot} maxBadges={3} />
+                </div>
+                <p className="text-[11px] sm:text-xs font-semibold text-accent">
+                  {showcaseSnapshot.displayTitle} · {showcaseSnapshot.rankTier.label}
+                </p>
+                <p className="text-[11px] text-ink-muted tabular-nums">
+                  {activeGrade.shortName} · {toArabicDigits(showcaseSnapshot.unlockedBadges.length)} وسام مفتوح ·{' '}
+                  {ACADEMIC_YEAR}
+                </p>
+                {onOpenShowcase && (
+                  <button
+                    type="button"
+                    onClick={onOpenShowcase}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:underline cursor-pointer pt-0.5"
+                  >
+                    <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    تخصيص الصورة وهالة الأوسمة
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs font-semibold text-accent">
+              {activeStudent
+                ? `أهلاً يا ${activeStudent.name.split(/\s+/)[0]} · ${activeGrade.shortName} · ${ACADEMIC_YEAR}`
+                : `منهج جمهورية مصر العربية · العام الدراسي ${ACADEMIC_YEAR}`}
+            </p>
+          )}
           <h1 className="font-display text-2xl sm:text-3xl lg:text-[2.2rem] font-extrabold text-ink leading-[1.3]">
             ذاكر كل المواد بأسلوب سؤال وجواب بسيط وتفاعلي
           </h1>
@@ -205,7 +249,7 @@ export function HomeView({
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">ألعاب وتحديات</span>
           <span className="font-display text-lg font-extrabold text-accent tabular-nums">
-            {toArabicDigits(25)}
+            {toArabicDigits(32)}
           </span>
         </div>
         <button
@@ -327,6 +371,8 @@ export function HomeView({
 
             <VacationStudyPlannerPanel activeStudent={activeStudent} />
 
+            <DailyHabitsTrackerPanel studentId={activeStudent?.id} />
+
             <VacationGrandChallengePanel
               questions={questions}
               activeStudent={activeStudent}
@@ -426,7 +472,7 @@ export function HomeView({
                   onClick={() => onOpenExamTarget({ tab: 'speed', openHub: true }, activeGrade.id)}
                   className="text-xs font-semibold text-accent hover:underline cursor-pointer"
                 >
-                  عرض الـ ٢٥ نشاط ←
+                  عرض الـ ٣٢ نشاط ←
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -440,7 +486,7 @@ export function HomeView({
                   </div>
                   <div className="min-w-0 space-y-0.5">
                     <h3 className="font-display text-sm font-bold text-ink">مركز الألعاب</h3>
-                    <p className="text-xs text-ink-muted leading-relaxed">٢٥ لعبة ونشاطاً منظمين بالفئات.</p>
+                    <p className="text-xs text-ink-muted leading-relaxed">٣٢ لعبة ونشاطاً منظمين بالفئات.</p>
                   </div>
                 </button>
 

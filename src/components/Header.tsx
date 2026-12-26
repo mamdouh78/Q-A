@@ -29,7 +29,9 @@ import type {
   ReadingTheme,
   ReligionTrack,
 } from '../lib/displayPrefs';
+import type { StudentShowcaseSnapshot } from '../lib/studentBadgeShowcase';
 import type { ActiveView, StudentProfile } from '../types';
+import { StudentBadgeHalo } from './StudentBadgeHalo';
 
 interface HeaderProps {
   activeView: ActiveView;
@@ -41,9 +43,11 @@ interface HeaderProps {
   displayPrefs: DisplayPrefs;
   onChangeDisplayPrefs: (next: DisplayPrefs) => void;
   onOpenStudents: () => void;
+  onOpenShowcase?: () => void;
   onOpenAbout: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
+  showcaseSnapshot?: StudentShowcaseSnapshot | null;
 }
 
 const NAV_ITEMS: { id: ActiveView; label: string; shortLabel: string; icon: typeof Home }[] = [
@@ -65,9 +69,11 @@ export function Header({
   displayPrefs,
   onChangeDisplayPrefs,
   onOpenStudents,
+  onOpenShowcase,
   onOpenAbout,
   onSignIn,
   onSignOut,
+  showcaseSnapshot,
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
@@ -388,29 +394,61 @@ export function Header({
                       setMenuOpen((prev) => !prev);
                       setDisplayOpen(false);
                     }}
-                    className="inline-flex items-center gap-1 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-accent-soft text-accent text-xs sm:text-sm font-semibold hover:bg-accent hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1 sm:pl-3 sm:pr-1.5 py-1 rounded-full bg-accent-soft/90 border border-accent/20 text-accent text-xs sm:text-sm font-semibold hover:border-accent/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     aria-expanded={menuOpen}
                   >
-                    <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
-                    <span className="max-w-[54px] sm:max-w-[110px] truncate">{activeLabel}</span>
+                    {showcaseSnapshot && activeStudent ? (
+                      <StudentBadgeHalo
+                        studentName={activeStudent.name}
+                        snapshot={showcaseSnapshot}
+                        size="xs"
+                      />
+                    ) : (
+                      <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 mr-1" aria-hidden="true" />
+                    )}
+                    <span className="max-w-[58px] sm:max-w-[115px] truncate">{activeLabel}</span>
                   </button>
                   {menuOpen && (
-                    <div className="absolute left-0 top-12 w-60 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
-                      <div className="px-3 py-2 border-b border-border-hairline mb-1">
-                        <p className="text-sm font-semibold text-ink truncate">
-                          {activeStudent ? activeStudent.name : user?.displayName || parentFirstName}
-                        </p>
-                        <p
-                          className="text-xs text-ink-muted truncate"
-                          dir={user && !activeStudent ? 'ltr' : 'rtl'}
-                        >
-                          {activeStudent
-                            ? activeStudent.educationTrack === 'azhar'
-                              ? 'طالب أزهري · نشط'
-                              : 'طالب تعليم عام · نشط'
-                            : user?.email || 'حساب محلي على الجهاز'}
-                        </p>
+                    <div className="absolute left-0 top-12 w-64 bg-surface border border-border-hairline rounded-xl shadow-lg p-2 z-50">
+                      <div className="px-2.5 py-2 border-b border-border-hairline mb-1 flex items-center gap-2.5">
+                        {showcaseSnapshot && activeStudent && (
+                          <StudentBadgeHalo
+                            studentName={activeStudent.name}
+                            snapshot={showcaseSnapshot}
+                            size="xs"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-ink truncate">
+                            {activeStudent ? activeStudent.name : user?.displayName || parentFirstName}
+                          </p>
+                          <p
+                            className="text-xs text-ink-muted truncate"
+                            dir={user && !activeStudent ? 'ltr' : 'rtl'}
+                          >
+                            {activeStudent
+                              ? showcaseSnapshot
+                                ? `${showcaseSnapshot.displayTitle} · ${showcaseSnapshot.unlockedBadges.length} وسام`
+                                : activeStudent.educationTrack === 'azhar'
+                                  ? 'طالب أزهري · نشط'
+                                  : 'طالب تعليم عام · نشط'
+                              : user?.email || 'حساب محلي على الجهاز'}
+                          </p>
+                        </div>
                       </div>
+                      {onOpenShowcase && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenShowcase();
+                          }}
+                          className="w-full flex items-center gap-2 text-right px-3 py-2 rounded-lg text-sm font-semibold text-gold hover:bg-gold-soft/70 transition-colors cursor-pointer"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          صورة البطل وهالة الأوسمة
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {

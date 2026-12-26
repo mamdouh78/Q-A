@@ -12,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Star,
   Trophy,
   UserCheck,
@@ -40,6 +41,12 @@ import { HomeRewardsPanel } from './HomeRewardsPanel';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { StudyPlannerPanel } from './StudyPlannerPanel';
 import { WeeklyReportCardPanel } from './WeeklyReportCardPanel';
+import { resolveStudentShowcase } from '../lib/studentBadgeShowcase';
+import {
+  StudentBadgeHalo,
+  StudentNameBadgesInline,
+  useStudentShowcaseRevision,
+} from './StudentBadgeHalo';
 
 interface ProgressViewProps {
   grades: GradeDefinition[];
@@ -57,6 +64,7 @@ interface ProgressViewProps {
   onOpenReview: () => void;
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
   onReviewInStudyBook?: (q: StudyQuestion) => void;
+  onOpenShowcase?: (studentId?: string) => void;
 }
 
 type ProgressTab = 'kids' | 'weekly' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
@@ -111,7 +119,10 @@ export function ProgressView({
   onOpenReview,
   onRecordAnswer,
   onReviewInStudyBook,
+  onOpenShowcase,
 }: ProgressViewProps) {
+  const showcaseRev = useStudentShowcaseRevision();
+  void showcaseRev;
   const [activeTab, setActiveTab] = useState<ProgressTab>('kids');
   const [reportScope, setReportScope] = useState<string>('all');
   const [examFilter, setExamFilter] = useState<'all' | 'midyear'>('all');
@@ -323,6 +334,7 @@ export function ProgressView({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {students.map((st) => {
+                  const stProg = Object.values(allProgressDocs).filter((p) => p.studentId === st.id);
                   const stAttempts = quizAttempts.filter((a) => a.studentId === st.id);
                   const stAvg =
                     stAttempts.length > 0
@@ -330,9 +342,8 @@ export function ProgressView({
                           stAttempts.reduce((acc, a) => acc + a.scorePercent, 0) / stAttempts.length,
                         )
                       : null;
-                  const stMastered = Object.values(allProgressDocs).filter(
-                    (p) => p.studentId === st.id && p.mastery === 'mastered',
-                  ).length;
+                  const stMastered = stProg.filter((p) => p.mastery === 'mastered').length;
+                  const stSnapshot = resolveStudentShowcase(st.id, stProg, stAttempts, activityStats);
                   const isActive = activeStudent?.id === st.id;
 
                   return (
@@ -346,15 +357,20 @@ export function ProgressView({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                              isActive ? 'bg-[#15489E] text-white' : 'bg-surface-muted text-ink'
-                            }`}
-                          >
-                            {st.name.slice(0, 1)}
-                          </div>
-                          <div className="min-w-0">
-                            <h2 className="text-sm font-bold text-ink truncate">{st.name}</h2>
+                          <StudentBadgeHalo
+                            studentName={st.name}
+                            snapshot={stSnapshot}
+                            size="sm"
+                            onClick={onOpenShowcase ? () => onOpenShowcase(st.id) : undefined}
+                          />
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <h2 className="text-sm font-bold text-ink truncate">{st.name}</h2>
+                              <StudentNameBadgesInline snapshot={stSnapshot} maxBadges={2} />
+                            </div>
+                            <p className="text-[11px] font-semibold text-gold truncate">
+                              {stSnapshot.displayTitle}
+                            </p>
                             <p className="text-[11px] text-ink-muted truncate">
                               {gradeNameMap[st.gradeId] || st.gradeId}
                               {st.religion === 'islam'
@@ -366,7 +382,7 @@ export function ProgressView({
                           </div>
                         </div>
                         {stAvg !== null && (
-                          <span className="font-display text-base font-extrabold text-accent tabular-nums">
+                          <span className="font-display text-base font-extrabold text-accent tabular-nums shrink-0">
                             {toArabicDigits(stAvg)}٪
                           </span>
                         )}
@@ -375,20 +391,34 @@ export function ProgressView({
                       <div className="flex items-center justify-between text-[11px] text-ink-muted border-y border-border-hairline py-2 tabular-nums">
                         <span>{toArabicDigits(stAttempts.length)} اختبارات</span>
                         <span>{toArabicDigits(stMastered)} مُتقَن</span>
+                        <span>{toArabicDigits(stSnapshot.unlockedBadges.length)} وسام</span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onSelectStudent(st.id)}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#15489E] text-white'
-                            : 'bg-accent-soft text-accent hover:bg-accent hover:text-white'
-                        }`}
-                      >
-                        <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        {isActive ? 'الطالب النشط' : 'دخول باسم الطالب'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectStudent(st.id)}
+                          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#15489E] text-white'
+                              : 'bg-accent-soft text-accent hover:bg-accent hover:text-white'
+                          }`}
+                        >
+                          <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          {isActive ? 'الطالب النشط' : 'دخول باسم الطالب'}
+                        </button>
+                        {onOpenShowcase && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenShowcase(st.id)}
+                            title="تخصيص صورة البطل وهالة الأوسمة"
+                            aria-label={`هالة أوسمة ${st.name}`}
+                            className="p-2 rounded-lg bg-gold-soft border border-gold/30 text-gold hover:bg-gold hover:text-white transition-colors cursor-pointer shrink-0"
+                          >
+                            <Sparkles className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </article>
                   );
                 })}
@@ -455,17 +485,20 @@ export function ProgressView({
                     const stMastered = stProg.filter((p) => p.mastery === 'mastered').length;
                     const stHigh = stAtt.filter((a) => a.scorePercent >= 85).length;
                     const points = stMastered * 15 + stAtt.length * 35 + stHigh * 25;
-                    return { st, stMastered, stAttCount: stAtt.length, points };
+                    const stSnapshot = resolveStudentShowcase(st.id, stProg, stAtt, activityStats);
+                    return { st, stMastered, stAttCount: stAtt.length, points, stSnapshot };
                   })
                   .sort((a, b) => b.points - a.points || b.stMastered - a.stMastered)
                   .map((row, rankIdx) => (
                     <div
                       key={row.st.id}
-                      className="px-5 py-3.5 flex items-center justify-between gap-3"
+                      className={`px-4 py-3 flex items-center justify-between gap-2.5 ${
+                        rankIdx === 0 ? 'bg-gold-soft/35' : ''
+                      }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-7 h-7 rounded-full font-mono text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
+                          className={`w-6 h-6 rounded-full font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
                             rankIdx === 0
                               ? 'bg-gold text-white'
                               : rankIdx === 1
@@ -475,11 +508,20 @@ export function ProgressView({
                         >
                           {toArabicDigits(rankIdx + 1)}
                         </span>
+                        <StudentBadgeHalo
+                          studentName={row.st.name}
+                          snapshot={row.stSnapshot}
+                          size="xs"
+                          isLeader={rankIdx === 0}
+                        />
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-ink truncate">
-                            {row.st.name}
-                            {rankIdx === 0 ? ' · المتصدّر' : ''}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-bold text-ink truncate">
+                              {row.st.name}
+                              {rankIdx === 0 ? ' · المتصدّر' : ''}
+                            </p>
+                            <StudentNameBadgesInline snapshot={row.stSnapshot} maxBadges={2} showCount={false} />
+                          </div>
                           <p className="text-[11px] text-ink-muted tabular-nums">
                             {toArabicDigits(row.stMastered)} مُتقَن · {toArabicDigits(row.stAttCount)} اختبارات
                           </p>
@@ -517,8 +559,57 @@ export function ProgressView({
       })()}
 
       {/* ================= TAB 3: HONOR BOARD & 10 BADGES ================= */}
-      {activeTab === 'badges' && (
+      {activeTab === 'badges' && (() => {
+        const targetStudent =
+          reportScope === 'all'
+            ? activeStudent
+            : students.find((s) => s.id === reportScope) || activeStudent;
+        const heroSnapshot = resolveStudentShowcase(
+          targetStudent?.id,
+          Object.values(progressByQuestion),
+          scopedAttempts,
+          activityStats,
+        );
+        return (
         <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-5">
+          {/* Featured Hero Halo Stage */}
+          <div className="rounded-2xl border border-gold/30 bg-gradient-to-l from-gold-soft/65 via-canvas to-accent-soft/45 p-5 flex flex-col md:flex-row items-center justify-between gap-5">
+            <StudentBadgeHalo
+              studentName={targetStudent?.name || scopeLabel}
+              snapshot={heroSnapshot}
+              size="lg"
+              showNameRibbon
+              showEditHint={Boolean(onOpenShowcase)}
+              onClick={onOpenShowcase ? () => onOpenShowcase(targetStudent?.id) : undefined}
+            />
+            <div className="space-y-2.5 text-center md:text-right flex-1 max-w-md">
+              <p className="text-xs font-bold text-gold">منصّة البطل وهالة الأوسمة</p>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-ink">
+                {targetStudent?.name || scopeLabel} بين أوسمته!
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                كل وسام أو ملصق تفتحه يظهر تلقائياً في الهالة حول صورتك — يمكنك رفع صورتك أو اختيار شخصية، وتغيير شكل الإطار، وتحميل «بطاقة البطل» لمشاركتها مع الأسرة.
+              </p>
+              <p className="text-xs font-bold text-accent tabular-nums">
+                {toArabicDigits(heroSnapshot.unlockedBadges.length)} من{' '}
+                {toArabicDigits(heroSnapshot.allBadges.length)} وساماً مفتوحاً ·{' '}
+                {heroSnapshot.rankTier.label}
+              </p>
+              {onOpenShowcase && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenShowcase(targetStudent?.id)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-white text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    تخصيص الصورة والأوسمة وتحميل البطاقة
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-gold-soft text-gold flex items-center justify-center shrink-0">
@@ -579,7 +670,8 @@ export function ProgressView({
             ))}
           </div>
         </section>
-      )}
+        );
+      })()}
 
       {/* ================= TAB 3: HOME REWARDS ================= */}
       {activeTab === 'rewards' && <HomeRewardsPanel currentXp={honor.xp} />}

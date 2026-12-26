@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ACADEMIC_YEAR, SUBJECT_MAP, toArabicDigits } from '../data/grades';
+import { triggerSmartPrint } from '../lib/printAndExport';
 import { playCorrectSound } from '../lib/soundEffects';
 import type { GradeDefinition, StudyQuestion } from '../types';
 import { speakText } from './InteractiveExamLab';
@@ -111,7 +112,7 @@ export function ExamNightPanel({ grades, questions, gradeId }: ExamNightPanelPro
   };
 
   return (
-    <section className="space-y-4">
+    <section id="exam-night-print-sheet" className="space-y-4">
       {/* Header & Readiness Bar */}
       <div className="bg-surface border border-border-hairline rounded-2xl p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -140,7 +141,14 @@ export function ExamNightPanel({ grades, questions, gradeId }: ExamNightPanelPro
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() =>
+                triggerSmartPrint({
+                  elementId: 'exam-night-print-sheet',
+                  title: `ورقة إنقاذ ليلة الامتحان — ${currentGrade?.shortName || ''}`,
+                  filenameBase: 'alidrisi-exam-night-review',
+                  delayMs: 180,
+                })
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />

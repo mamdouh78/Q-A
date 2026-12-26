@@ -23,7 +23,14 @@ export type GameArtworkId =
   | 'grammar'
   | 'smartdict'
   | 'egyptmap'
-  | 'selfcheck';
+  | 'selfcheck'
+  | 'habits'
+  | 'sciencelab'
+  | 'speedread'
+  | 'flashcards'
+  | 'geometry'
+  | 'rewards'
+  | 'timeline';
 
 export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   speed: 'from-sky-100 via-blue-50 to-indigo-100 border-blue-200/80',
@@ -51,6 +58,13 @@ export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   smartdict: 'from-teal-100 via-cyan-50 to-emerald-100 border-teal-200/80',
   egyptmap: 'from-sky-100 via-amber-50 to-emerald-100 border-sky-200/80',
   selfcheck: 'from-violet-100 via-indigo-50 to-amber-100 border-violet-200/80',
+  habits: 'from-emerald-100 via-teal-50 to-amber-100 border-emerald-200/80',
+  sciencelab: 'from-cyan-100 via-emerald-50 to-sky-100 border-emerald-200/80',
+  speedread: 'from-sky-100 via-blue-50 to-cyan-100 border-sky-200/80',
+  flashcards: 'from-purple-100 via-violet-50 to-indigo-100 border-purple-200/80',
+  geometry: 'from-blue-100 via-sky-50 to-teal-100 border-blue-200/80',
+  rewards: 'from-rose-100 via-amber-50 to-pink-100 border-rose-200/80',
+  timeline: 'from-amber-100 via-orange-50 to-yellow-100 border-amber-200/80',
 };
 
 interface GameArtworkProps {
@@ -548,6 +562,77 @@ export function GameArtwork({ id, className = 'w-16 h-16 sm:w-20 sm:h-20' }: Gam
           <line x1="40" y1="8" x2="40" y2="12" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
           <line x1="15" y1="34" x2="11" y2="34" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
           <line x1="65" y1="34" x2="69" y2="34" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'habits':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <path d="M46 16 A22 22 0 1 0 64 52 A17 17 0 1 1 46 16 Z" fill="#10B981" stroke="#047857" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M52 24 L54 29 L59 29 L55 32 L56.5 37 L52 34 L47.5 37 L49 32 L45 29 L50 29 Z" fill="#FBBF24" />
+        </svg>
+      );
+
+    case 'sciencelab':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <path d="M32 16 H48 V28 L60 58 A6 6 0 0 1 54 66 H26 A6 6 0 0 1 20 58 L32 28 Z" fill="#CCFBF1" stroke="#0F766E" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M25 48 H55 L58 58 A3 3 0 0 1 54 63 H26 A3 3 0 0 1 22 58 Z" fill="#10B981" />
+          <circle cx="34" cy="54" r="3" fill="#FFFFFF" opacity="0.8" />
+          <circle cx="44" cy="40" r="2.5" fill="#14B8A6" />
+          <circle cx="38" cy="34" r="2" fill="#0D9488" />
+        </svg>
+      );
+
+    case 'speedread':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <path d="M14 24 C26 18, 36 22, 40 28 C44 22, 54 18, 66 24 V58 C54 52, 44 56, 40 62 C36 56, 26 52, 14 58 Z" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.5" strokeLinejoin="round" />
+          <line x1="40" y1="28" x2="40" y2="62" stroke="#0284C7" strokeWidth="2" />
+          <circle cx="58" cy="24" r="10" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M58 19 V24 L62 26" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" fill="none" />
+        </svg>
+      );
+
+    case 'flashcards':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="14" y="24" width="44" height="36" rx="8" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="2" transform="rotate(-7 36 42)" />
+          <rect x="20" y="20" width="46" height="38" rx="8" fill="#FFFFFF" stroke="#6D28D9" strokeWidth="2.5" />
+          <line x1="29" y1="34" x2="56" y2="34" stroke="#7C3AED" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="29" y1="45" x2="49" y2="45" stroke="#A78BFA" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'geometry':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <polygon points="14,62 66,62 14,18" fill="#BFDBFE" stroke="#15489E" strokeWidth="2.5" strokeLinejoin="round" />
+          <rect x="14" y="52" width="10" height="10" fill="none" stroke="#15489E" strokeWidth="2" />
+          <circle cx="52" cy="28" r="11" fill="#34D399" stroke="#047857" strokeWidth="2" opacity="0.85" />
+        </svg>
+      );
+
+    case 'rewards':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="18" y="34" width="44" height="32" rx="6" fill="#FB7185" stroke="#BE123C" strokeWidth="2.5" />
+          <rect x="14" y="24" width="52" height="12" rx="4" fill="#F43F5E" stroke="#BE123C" strokeWidth="2.5" />
+          <rect x="36" y="24" width="8" height="42" fill="#FDE047" />
+          <path d="M40 24 C32 10, 20 14, 28 24 Z" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.5" />
+          <path d="M40 24 C48 10, 60 14, 52 24 Z" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.5" />
+        </svg>
+      );
+
+    case 'timeline':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <polygon points="12,56 32,24 52,56" fill="#FCD34D" stroke="#B45309" strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="36,56 52,32 68,56" fill="#F59E0B" stroke="#B45309" strokeWidth="2" strokeLinejoin="round" />
+          <line x1="12" y1="64" x2="68" y2="64" stroke="#15489E" strokeWidth="3.5" strokeLinecap="round" />
+          <circle cx="24" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
+          <circle cx="44" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
+          <circle cx="62" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
         </svg>
       );
   }

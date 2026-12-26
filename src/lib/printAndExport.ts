@@ -9,8 +9,10 @@ export interface NativeDeviceToolsBridge {
 }
 
 const PRINT_ROOT_ID = 'alidrisi-print-root';
+const PRINT_IFRAME_ID = 'alidrisi-print-iframe';
 const PRINTING_BODY_CLASS = 'alidrisi-printing';
 let activePrintCleanupTimer = 0;
+let activeAfterPrintDelayTimer = 0;
 let activePrintCleanupListener: (() => void) | null = null;
 
 function getNativeDeviceTools(): NativeDeviceToolsBridge | null {
@@ -179,23 +181,36 @@ function prepareSvgCloneForExport(svgEl: SVGSVGElement, scale = 3): {
   return { svgString: serialized, width, height };
 }
 
-async function renderSvgToPngDataUrl(svgEl: SVGSVGElement, scale = 2.5): Promise<string | null> {
+async function renderSvgToPngDataUrl(svgEl: SVGSVGElement, scale = 1.6): Promise<string | null> {
   try {
-    const { svgString, width, height } = prepareSvgCloneForExport(svgEl, scale);
+    const vb = svgEl.viewBox?.baseVal;
+    const rect = svgEl.getBoundingClientRect();
+    const baseW = vb && vb.width > 0 ? vb.width : Math.max(120, rect.width || 420);
+    const maxAllowedScale = Math.min(scale, 960 / Math.max(1, baseW));
+    const safeScale = Math.max(0.75, maxAllowedScale);
+
+    const { svgString, width, height } = prepareSvgCloneForExport(svgEl, safeScale);
     const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
     const img = new Image();
     img.decoding = 'async';
 
     const loaded = await new Promise<boolean>((resolve) => {
-      img.onload = () => resolve(true);
-      img.onerror = () => resolve(false);
+      const timeout = window.setTimeout(() => resolve(false), 1800);
+      img.onload = () => {
+        window.clearTimeout(timeout);
+        resolve(true);
+      };
+      img.onerror = () => {
+        window.clearTimeout(timeout);
+        resolve(false);
+      };
       img.src = svgDataUrl;
     });
     if (!loaded) return null;
 
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, width);
-    canvas.height = Math.max(1, height);
+    canvas.width = Math.max(1, Math.min(1200, width));
+    canvas.height = Math.max(1, Math.min(1200, height));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
@@ -429,7 +444,7 @@ async function buildCleanPrintableClone(sourceEl: HTMLElement): Promise<HTMLElem
 
     if (!isDiagramOrSeal) continue;
 
-    const pngUrl = await renderSvgToPngDataUrl(origSvg, 2.5);
+    const pngUrl = await renderSvgToPngDataUrl(origSvg, 1.6);
     if (pngUrl) {
       const img = document.createElement('img');
       img.src = pngUrl;
@@ -558,6 +573,10 @@ function clearActivePrintRoot(onCleanup?: () => void): void {
     window.clearTimeout(activePrintCleanupTimer);
     activePrintCleanupTimer = 0;
   }
+  if (activeAfterPrintDelayTimer) {
+    window.clearTimeout(activeAfterPrintDelayTimer);
+    activeAfterPrintDelayTimer = 0;
+  }
   if (activePrintCleanupListener) {
     window.removeEventListener('afterprint', activePrintCleanupListener);
     activePrintCleanupListener = null;
@@ -572,7 +591,135 @@ function clearActivePrintRoot(onCleanup?: () => void): void {
   if (existing && existing.parentNode) {
     existing.parentNode.removeChild(existing);
   }
+  const existingIframe = document.getElementById(PRINT_IFRAME_ID);
+  if (existingIframe && existingIframe.parentNode) {
+    existingIframe.parentNode.removeChild(existingIframe);
+  }
   onCleanup?.();
+}
+
+function buildNativeExitToolbar(onBack: () => void, onDownload?: () => void): HTMLElement {
+  const bar = document.createElement('div');
+  bar.className = 'no-print';
+  bar.style.cssText =
+    'position:sticky;top:0;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:14px;background:#eef4ff;border:1px solid #bfdbfe;border-radius:12px;font-family:Cairo,Tahoma,sans-serif;';
+
+  const titleEl = document.createElement('span');
+  titleEl.textContent = 'وضع الطباعة جاهز';
+  titleEl.style.cssText = 'font-size:13px;font-weight:800;color:#15489e;';
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;align-items:center;gap:8px;';
+
+  if (onDownload) {
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.textContent = 'حفظ ملف HTML للطباعة';
+    dlBtn.style.cssText =
+      'padding:6px 12px;border-radius:8px;border:1px solid #93c5fd;background:#fff;color:#15489e;font-size:12px;font-weight:700;cursor:pointer;';
+    dlBtn.onclick = onDownload;
+    actions.appendChild(dlBtn);
+  }
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.textContent = 'العودة للتطبيق';
+  backBtn.style.cssText =
+    'padding:6px 14px;border-radius:8px;border:none;background:#15489e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;';
+  backBtn.onclick = onBack;
+  actions.appendChild(backBtn);
+
+  bar.appendChild(titleEl);
+  bar.appendChild(actions);
+  return bar;
+}
+
+/**
+ * Prints a standalone HTML document inside an isolated hidden same-origin iframe.
+ * Never hides #app-shell or destroys live React state — prevents the "file/app closes on Print" bug.
+ */
+async function printViaIsolatedIframe(
+  htmlDoc: string,
+  onCleanup?: () => void,
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.id = PRINT_IFRAME_ID;
+      iframe.setAttribute('aria-hidden', 'true');
+      // Keep iframe rendered off-screen with real A4 width so layout & pagination compute accurately
+      iframe.style.cssText =
+        'position:fixed;right:-9999px;bottom:-9999px;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(iframe);
+
+      const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+      const frameWin = iframe.contentWindow;
+      if (!frameDoc || !frameWin) {
+        iframe.remove();
+        resolve(false);
+        return;
+      }
+
+      // Strip the interactive toolbar button text from automatic print frame
+      frameDoc.open();
+      frameDoc.write(htmlDoc);
+      frameDoc.close();
+
+      let printed = false;
+      const scheduleCleanup = () => {
+        if (activeAfterPrintDelayTimer) window.clearTimeout(activeAfterPrintDelayTimer);
+        // Wait 2.5s so Chromium/Edge/OS print spooler finishes reading every byte before removing the iframe!
+        activeAfterPrintDelayTimer = window.setTimeout(() => {
+          clearActivePrintRoot(onCleanup);
+        }, 2500);
+      };
+
+      const firePrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+          frameWin.addEventListener('afterprint', scheduleCleanup, { once: true });
+          // Generous fallback cleanup (3 minutes) if browser never dispatches afterprint
+          activePrintCleanupTimer = window.setTimeout(() => {
+            clearActivePrintRoot(onCleanup);
+          }, 180000);
+          frameWin.focus();
+          frameWin.print();
+          resolve(true);
+        } catch {
+          clearActivePrintRoot(onCleanup);
+          resolve(false);
+        }
+      };
+
+      // Give decoded images and styles inside iframe a moment to commit
+      window.setTimeout(() => {
+        const imgs = Array.from(frameDoc.querySelectorAll<HTMLImageElement>('img'));
+        Promise.all(
+          imgs.map(
+            (img) =>
+              new Promise<void>((res) => {
+                if (img.complete) {
+                  res();
+                  return;
+                }
+                const done = () => res();
+                img.addEventListener('load', done, { once: true });
+                img.addEventListener('error', done, { once: true });
+                window.setTimeout(done, 1500);
+              }),
+          ),
+        ).then(() => {
+          frameWin.requestAnimationFrame(() => {
+            frameWin.requestAnimationFrame(() => firePrint());
+          });
+        });
+      }, 150);
+    } catch {
+      clearActivePrintRoot(onCleanup);
+      resolve(false);
+    }
+  });
 }
 
 export interface SmartPrintOptions {
@@ -587,8 +734,8 @@ export interface SmartPrintOptions {
 
 /**
  * Bulletproof print pipeline for Web, Chrome/Edge, Electron EXE, and Android PrintManager.
- * Clones the printable element into a flat top-level #alidrisi-print-root (direct child of <body>)
- * with all SVGs/Canvases rasterized to crisp PNGs so physical printers NEVER output blank pages.
+ * - On Web / Chrome / Edge / Electron: prints via an isolated hidden iframe so the live app NEVER disappears or closes!
+ * - On Android Capacitor APK: uses flat #alidrisi-print-root with a sticky exit bar & delayed cleanup so PrintSpooler never aborts.
  */
 export function triggerSmartPrint({
   elementId,
@@ -601,58 +748,86 @@ export function triggerSmartPrint({
   clearActivePrintRoot();
 
   const runPrint = async () => {
-    const sourceEl = document.getElementById(elementId);
-    if (!sourceEl) {
-      onCleanup?.();
-      onNotice?.('تعذّر العثور على المحتوى الجاهز للطباعة.');
-      return;
-    }
-
-    const cleanClone = await buildCleanPrintableClone(sourceEl);
-
-    const printRoot = document.createElement('div');
-    printRoot.id = PRINT_ROOT_ID;
-    printRoot.setAttribute('dir', 'rtl');
-    printRoot.appendChild(cleanClone);
-    document.body.appendChild(printRoot);
-    document.body.classList.add(PRINTING_BODY_CLASS);
-
-    // Wait two animation frames so layout & decoded PNG images are completely committed before spooling
-    await new Promise<void>((resolve) => {
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => resolve());
-      });
-    });
-
-    const cleanup = () => {
-      clearActivePrintRoot(onCleanup);
-    };
-    activePrintCleanupListener = cleanup;
-    window.addEventListener('afterprint', cleanup);
-
-    // Generous safety cap (2 minutes) — NEVER clear prematurely while user is picking a printer!
-    activePrintCleanupTimer = window.setTimeout(cleanup, 120000);
-
-    const nativePlugin = getNativeDeviceTools();
-    if (nativePlugin?.printCurrentPage) {
-      try {
-        await nativePlugin.printCurrentPage({ jobName: title });
-        return;
-      } catch {
-        // Fall through to browser print
-      }
-    }
-
     try {
-      window.print();
-    } catch {
-      const exported = await downloadPrintableHtml(elementId, title, filenameBase);
-      if (exported) {
-        onNotice?.(
-          'تم حفظ ملف الطباعة (.html) — افتحه واضغط «اطبع الآن / حفظ PDF».',
-        );
+      const sourceEl = document.getElementById(elementId);
+      if (!sourceEl) {
+        onCleanup?.();
+        onNotice?.('تعذّر العثور على المحتوى الجاهز للطباعة.');
+        return;
       }
-      cleanup();
+
+      const nativePlugin = getNativeDeviceTools();
+
+      // Web / Desktop / Electron: isolated iframe keeps the main app 100% untouched and prevents closing/blanking
+      if (!nativePlugin?.printCurrentPage) {
+        const htmlDoc = await buildStandalonePrintableHtmlFromNode(sourceEl, title);
+        const ok = await printViaIsolatedIframe(htmlDoc, onCleanup);
+        if (!ok) {
+          const exported = await downloadPrintableHtml(elementId, title, filenameBase);
+          if (exported) {
+            onNotice?.('تم حفظ ملف الطباعة (.html) — افتحه واضغط «اطبع الآن / حفظ PDF».');
+          }
+          clearActivePrintRoot(onCleanup);
+        }
+        return;
+      }
+
+      // Android Capacitor APK: PrintManager reads the main WebView
+      const cleanClone = await buildCleanPrintableClone(sourceEl);
+      const printRoot = document.createElement('div');
+      printRoot.id = PRINT_ROOT_ID;
+      printRoot.setAttribute('dir', 'rtl');
+      printRoot.appendChild(
+        buildNativeExitToolbar(
+          () => clearActivePrintRoot(onCleanup),
+          () => {
+            void downloadPrintableHtml(elementId, title, filenameBase).then((ok) => {
+              if (ok) onNotice?.('تم حفظ ملف الطباعة (.html).');
+            });
+          },
+        ),
+      );
+      printRoot.appendChild(cleanClone);
+      document.body.appendChild(printRoot);
+      document.body.classList.add(PRINTING_BODY_CLASS);
+
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+
+      const delayedCleanup = () => {
+        if (activeAfterPrintDelayTimer) window.clearTimeout(activeAfterPrintDelayTimer);
+        activeAfterPrintDelayTimer = window.setTimeout(() => {
+          clearActivePrintRoot(onCleanup);
+        }, 2500);
+      };
+      activePrintCleanupListener = delayedCleanup;
+      window.addEventListener('afterprint', delayedCleanup);
+      activePrintCleanupTimer = window.setTimeout(() => {
+        clearActivePrintRoot(onCleanup);
+      }, 180000);
+
+      try {
+        await nativePlugin.printCurrentPage({ jobName: title.slice(0, 60) });
+      } catch {
+        const exported = await downloadPrintableHtml(elementId, title, filenameBase);
+        if (exported) {
+          onNotice?.('تم حفظ ملف الطباعة (.html) — افتحه ثم اختر طباعة / حفظ PDF.');
+        }
+        clearActivePrintRoot(onCleanup);
+      }
+    } catch {
+      try {
+        const exported = await downloadPrintableHtml(elementId, title, filenameBase);
+        if (exported) {
+          onNotice?.('تم حفظ نسخة للطباعة (.html) بدلاً من الطباعة المباشرة.');
+        }
+      } catch {
+        onNotice?.('تعذّرت الطباعة حالياً — جرّب حفظ الملف كـ HTML.');
+      }
+      clearActivePrintRoot(onCleanup);
     }
   };
 
@@ -674,11 +849,43 @@ export function triggerPrintImageDataUrl(
   if (!dataUrl) return;
   clearActivePrintRoot();
 
+  const safeTitle = escapeHtmlText(title || 'رسم تعليمي — الإدريسي');
+  const nativePlugin = getNativeDeviceTools();
+
+  if (!nativePlugin?.printCurrentPage) {
+    const htmlDoc = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>${safeTitle}</title>
+  <style>
+    @page { margin: 12mm; size: auto; }
+    body { margin: 0; padding: 16px; text-align: center; background: #fff; font-family: 'Cairo', Tahoma, Arial, sans-serif; }
+    h2 { color: #15489e; font-size: 18px; margin-bottom: 12px; }
+    img { max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; }
+    p { font-size: 12px; color: #475569; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h2>${safeTitle}</h2>
+  <img src="${dataUrl}" alt="${safeTitle}" />
+  <p>تطبيق سؤال وجواب - الإدريسي</p>
+</body>
+</html>`;
+    void printViaIsolatedIframe(htmlDoc).then((ok) => {
+      if (!ok) {
+        onNotice?.('تعذّرت الطباعة المباشرة على هذا المتصفح — يمكنك حفظ الصورة ثم طباعتها.');
+      }
+    });
+    return;
+  }
+
   const printRoot = document.createElement('div');
   printRoot.id = PRINT_ROOT_ID;
   printRoot.setAttribute('dir', 'rtl');
   printRoot.style.textAlign = 'center';
   printRoot.style.padding = '16px';
+  printRoot.appendChild(buildNativeExitToolbar(() => clearActivePrintRoot()));
 
   const heading = document.createElement('h2');
   heading.textContent = title;
@@ -724,26 +931,19 @@ export function triggerPrintImageDataUrl(
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
     });
 
-    const cleanup = () => clearActivePrintRoot();
-    activePrintCleanupListener = cleanup;
-    window.addEventListener('afterprint', cleanup);
-    activePrintCleanupTimer = window.setTimeout(cleanup, 120000);
-
-    const nativePlugin = getNativeDeviceTools();
-    if (nativePlugin?.printCurrentPage) {
-      try {
-        await nativePlugin.printCurrentPage({ jobName: title });
-        return;
-      } catch {
-        // Fall through
-      }
-    }
+    const delayedCleanup = () => {
+      if (activeAfterPrintDelayTimer) window.clearTimeout(activeAfterPrintDelayTimer);
+      activeAfterPrintDelayTimer = window.setTimeout(() => clearActivePrintRoot(), 2500);
+    };
+    activePrintCleanupListener = delayedCleanup;
+    window.addEventListener('afterprint', delayedCleanup);
+    activePrintCleanupTimer = window.setTimeout(() => clearActivePrintRoot(), 180000);
 
     try {
-      window.print();
+      await nativePlugin.printCurrentPage?.({ jobName: title.slice(0, 60) });
     } catch {
-      onNotice?.('تعذّرت الطباعة المباشرة على هذا المتصفح — يمكنك حفظ الصورة ثم طباعتها.');
-      cleanup();
+      onNotice?.('تعذّرت الطباعة المباشرة على هذا الجهاز — يمكنك حفظ الصورة ثم طباعتها.');
+      clearActivePrintRoot();
     }
   };
 

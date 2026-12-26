@@ -43,7 +43,14 @@ export type VacationGameTab =
   | 'grammar'
   | 'smartdict'
   | 'egyptmap'
-  | 'selfcheck';
+  | 'selfcheck'
+  | 'habits'
+  | 'sciencelab'
+  | 'speedread'
+  | 'flashcards'
+  | 'geometry'
+  | 'rewards'
+  | 'timeline';
 
 interface MidYearVacationHubProps {
   gradeId: string;
@@ -502,7 +509,7 @@ export function MidYearVacationHub({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold hover:bg-amber-100 cursor-pointer"
           >
             <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
-            كل الألعاب (٢٥)
+            كل الألعاب (٣٢)
           </button>
         </div>
 

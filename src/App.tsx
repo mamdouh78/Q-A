@@ -11,6 +11,8 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { OfflineCenterModal, PrintableQuestionSheet } from './components/OfflineCenterModal';
 import { ProgressView } from './components/ProgressView';
 import { StudentSwitcherModal } from './components/StudentModal';
+import { useStudentShowcaseRevision } from './components/StudentBadgeHalo';
+import { StudentShowcaseModal } from './components/StudentShowcaseModal';
 import { StudyBookView } from './components/StudyBookView';
 import { StudyWorkspace } from './components/StudyWorkspace';
 import { UpdatePromptBanner } from './components/UpdatePromptBanner';
@@ -33,6 +35,7 @@ import { MIDYEAR_EXAM_QUESTIONS } from './data/midyearExams';
 import { BUILT_IN_QUESTIONS } from './data/questions';
 import { RELIGION_AND_PRACTICAL_BANK_2027 } from './data/religionAndPracticalBank2027';
 import { recordDailyActivity } from './lib/achievements';
+import { resolveStudentShowcase } from './lib/studentBadgeShowcase';
 import { dedupeQuestions } from './lib/questionRotation';
 import {
   type DisplayPrefs,
@@ -178,6 +181,8 @@ function AlIdrisiApp() {
   const [editingQuestion, setEditingQuestion] = useState<StudyQuestion | null>(null);
   const [gradeModalOpen, setGradeModalOpen] = useState(false);
   const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [showcaseModalOpen, setShowcaseModalOpen] = useState(false);
+  const [showcaseStudentId, setShowcaseStudentId] = useState<string | null>(null);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [printPayload, setPrintPayload] = useState<{ questions: StudyQuestion[]; title: string }>({
@@ -416,6 +421,38 @@ function AlIdrisiApp() {
     () => Object.values(progressMap).filter((p) => p.mastery === 'mastered').length,
     [progressMap],
   );
+  const showcaseRev = useStudentShowcaseRevision();
+  const activeStudentAttempts = useMemo(() => {
+    if (!activeStudentId) return quizAttempts;
+    return quizAttempts.filter((a) => a.studentId === activeStudentId);
+  }, [quizAttempts, activeStudentId]);
+  const activeStudentShowcase = useMemo(() => {
+    void showcaseRev;
+    return resolveStudentShowcase(
+      activeStudentId,
+      Object.values(progressMap),
+      activeStudentAttempts,
+    );
+  }, [activeStudentId, progressMap, activeStudentAttempts, showcaseRev]);
+  const openShowcaseFor = useCallback(
+    (targetId?: string) => {
+      setShowcaseStudentId(targetId ?? activeStudentId);
+      setShowcaseModalOpen(true);
+    },
+    [activeStudentId],
+  );
+  const showcaseTargetStudent = useMemo(() => {
+    if (!showcaseStudentId) return activeStudent;
+    return students.find((s) => s.id === showcaseStudentId) || activeStudent;
+  }, [showcaseStudentId, students, activeStudent]);
+  const showcaseTargetProgress = useMemo(() => {
+    const id = showcaseTargetStudent?.id;
+    return Object.values(allProgressDocs).filter((p) => (id ? p.studentId === id : true));
+  }, [allProgressDocs, showcaseTargetStudent]);
+  const showcaseTargetAttempts = useMemo(() => {
+    const id = showcaseTargetStudent?.id;
+    return quizAttempts.filter((a) => (id ? a.studentId === id : true));
+  }, [quizAttempts, showcaseTargetStudent]);
 
   const handleSignIn = async () => {
     try {
@@ -907,6 +944,8 @@ function AlIdrisiApp() {
           displayPrefs={displayPrefs}
           onChangeDisplayPrefs={setDisplayPrefs}
           onOpenStudents={() => setStudentModalOpen(true)}
+          onOpenShowcase={() => openShowcaseFor(activeStudent?.id)}
+          showcaseSnapshot={activeStudentShowcase}
           onOpenAbout={() => setAboutModalOpen(true)}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
@@ -927,7 +966,9 @@ function AlIdrisiApp() {
               selectedGradeId={selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId}
               selectedTerm={selectedTerm}
               activeStudent={activeStudent}
+              showcaseSnapshot={activeStudentShowcase}
               onOpenStudents={() => setStudentModalOpen(true)}
+              onOpenShowcase={() => openShowcaseFor(activeStudent?.id)}
               onSelectGradeAndStudy={openWorkspaceForGrade}
               onChangeGrade={handleChangeGrade}
               onChangeTerm={handleChangeTerm}
@@ -1092,6 +1133,7 @@ function AlIdrisiApp() {
               onOpenGrade={openWorkspaceForGrade}
               onOpenBookmarked={handleOpenBookmarked}
               onOpenReview={handleOpenReview}
+              onOpenShowcase={(id) => openShowcaseFor(id)}
               onRecordAnswer={handleRecordQuizAnswer}
               onReviewInStudyBook={(q) => {
                 handleChangeGrade(q.gradeId);
@@ -1198,6 +1240,22 @@ function AlIdrisiApp() {
           onSaveStudent={handleSaveStudent}
           onDeleteStudent={handleDeleteStudent}
           onSignInParent={handleSignIn}
+          onOpenShowcase={(id) => openShowcaseFor(id)}
+          allProgressDocs={allProgressDocs}
+          quizAttempts={quizAttempts}
+        />
+
+        <StudentShowcaseModal
+          open={showcaseModalOpen}
+          student={showcaseTargetStudent}
+          gradeName={
+            allGrades.find((g) => g.id === (showcaseTargetStudent?.gradeId || selectedGradeId))?.name ||
+            'المنهج المصري'
+          }
+          progressList={showcaseTargetProgress}
+          attempts={showcaseTargetAttempts}
+          onClose={() => setShowcaseModalOpen(false)}
+          onNotice={(msg) => showToast(msg)}
         />
 
         <AboutModal open={aboutModalOpen} update={appUpdate} onClose={() => setAboutModalOpen(false)} />

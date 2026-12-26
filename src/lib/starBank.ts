@@ -2,6 +2,7 @@ const STAR_BANK_PREFIX = 'alidrisi_star_bank_v1_';
 
 export interface StarBankState {
   bonusStars: number;
+  spentRewardStars?: number;
   unlockedIds: string[];
   solvedRiddleDates: string[];
   lastRiddleDate: string;
@@ -49,6 +50,7 @@ export function loadStarBank(studentId?: string | null): StarBankState {
     const parsed = JSON.parse(raw) as Partial<StarBankState>;
     return {
       bonusStars: Math.max(0, Number(parsed.bonusStars) || 0),
+      spentRewardStars: Math.max(0, Number(parsed.spentRewardStars) || 0),
       unlockedIds: Array.isArray(parsed.unlockedIds) ? parsed.unlockedIds : [],
       solvedRiddleDates: Array.isArray(parsed.solvedRiddleDates) ? parsed.solvedRiddleDates : [],
       lastRiddleDate: typeof parsed.lastRiddleDate === 'string' ? parsed.lastRiddleDate : '',
@@ -80,11 +82,28 @@ export function addBonusStars(amount: number, studentId?: string | null): number
 export function getTotalAvailableStars(masteredCount: number, studentId?: string | null): number {
   const cur = loadStarBank(studentId);
   const earned = cur.bonusStars + Math.max(0, masteredCount) * 2;
-  const spent = cur.unlockedIds.reduce((sum, id) => {
+  const stickerSpent = cur.unlockedIds.reduce((sum, id) => {
     const def = STICKER_CATALOG.find((s) => s.id === id);
     return sum + (def?.cost || 0);
   }, 0);
-  return Math.max(0, earned - spent);
+  const rewardSpent = Math.max(0, cur.spentRewardStars || 0);
+  return Math.max(0, earned - stickerSpent - rewardSpent);
+}
+
+export function spendRewardStars(
+  cost: number,
+  masteredCount: number,
+  studentId?: string | null,
+): boolean {
+  if (cost <= 0) return false;
+  const avail = getTotalAvailableStars(masteredCount, studentId);
+  if (avail < cost) return false;
+  const cur = loadStarBank(studentId);
+  saveStarBank(studentId, {
+    ...cur,
+    spentRewardStars: Math.max(0, cur.spentRewardStars || 0) + Math.round(cost),
+  });
+  return true;
 }
 
 export function unlockSticker(
