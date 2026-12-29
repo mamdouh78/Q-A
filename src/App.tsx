@@ -9,7 +9,7 @@ import { HomeView } from './components/HomeView';
 import { GradeModal, QuestionModal } from './components/Modals';
 import { OfflineBanner } from './components/OfflineBanner';
 import { OfflineCenterModal, PrintableQuestionSheet } from './components/OfflineCenterModal';
-import { ProgressView } from './components/ProgressView';
+import { type ProgressTab, ProgressView } from './components/ProgressView';
 import { StudentSwitcherModal } from './components/StudentModal';
 import { useStudentShowcaseRevision } from './components/StudentBadgeHalo';
 import { StudentShowcaseModal } from './components/StudentShowcaseModal';
@@ -196,7 +196,9 @@ function AlIdrisiApp() {
     gradeId: string;
     subjectId: string;
     unitTitle?: string;
+    openVisualLibrary?: boolean;
   } | null>(null);
+  const [progressInitialTab, setProgressInitialTab] = useState<ProgressTab | undefined>(undefined);
   const [examCenterTarget, setExamCenterTarget] = useState<ExamCenterTarget | null>(null);
   const clearExamCenterTarget = useCallback(() => setExamCenterTarget(null), []);
 
@@ -977,6 +979,17 @@ function AlIdrisiApp() {
                 setActiveView('studybook');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onOpenVisualLibrary={(gId) => {
+                const targetGrade = gId || (selectedGradeId === 'all' ? 'grade-4p' : selectedGradeId);
+                handleChangeGrade(targetGrade);
+                setStudyBookTarget({
+                  gradeId: targetGrade,
+                  subjectId: 'all',
+                  openVisualLibrary: true,
+                });
+                setActiveView('studybook');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onOpenStudyBookTarget={(gId, sId, term) => {
                 if (gId) handleChangeGrade(gId);
                 if (term) handleChangeTerm(term);
@@ -1002,6 +1015,12 @@ function AlIdrisiApp() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               onOpenProgress={() => {
+                setProgressInitialTab(undefined);
+                setActiveView('progress');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenProgressTab={(tab) => {
+                setProgressInitialTab(tab);
                 setActiveView('progress');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -1134,6 +1153,7 @@ function AlIdrisiApp() {
               onOpenBookmarked={handleOpenBookmarked}
               onOpenReview={handleOpenReview}
               onOpenShowcase={(id) => openShowcaseFor(id)}
+              initialTab={progressInitialTab}
               onRecordAnswer={handleRecordQuizAnswer}
               onReviewInStudyBook={(q) => {
                 handleChangeGrade(q.gradeId);

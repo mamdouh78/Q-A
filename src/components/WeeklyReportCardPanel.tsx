@@ -388,9 +388,20 @@ export function WeeklyReportCardPanel({
       const noteLines = wrapTextLines(ctx, `“${parentNote.trim() || 'مجهود رائع هذا الأسبوع!'}”`, W - 200, 1);
       ctx.fillText(noteLines[0] || '', W / 2, 1214);
 
+      // Subtle diagonal copyright watermark on exported report card
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate((-26 * Math.PI) / 180);
+      ctx.fillStyle = 'rgba(21, 72, 158, 0.055)';
+      ctx.font = `900 62px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('سؤال وجواب - الإدريسي', 0, 0);
+      ctx.restore();
+
       ctx.fillStyle = '#64748B';
       ctx.font = `600 22px ${fontFamily}`;
-      ctx.fillText('تم إنشاء البطاقة من تطبيق سؤال وجواب - الإدريسي', W / 2, 1252);
+      ctx.fillText('تطبيق سؤال وجواب - الإدريسي © ٢٠٢٦/٢٠٢٧ · جميع الحقوق محفوظة', W / 2, 1252);
 
       const url = canvas.toDataURL('image/png');
       const blob = await new Promise<Blob | null>((resolve) =>

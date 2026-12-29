@@ -1,6 +1,7 @@
-import { Download, Eraser, PenTool, Printer, Share2, Trash2, Undo2, X } from 'lucide-react';
+import { Download, Eraser, PenTool, Printer, Share2, Trash2, Undo2, Volume2, X } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { exportBlobSafely, shareImageBlobOrFallback, triggerPrintImageDataUrl } from '../lib/printAndExport';
+import { speakSmart } from '../lib/speech';
 
 type PaperStyle = 'arabic_lines' | 'english_lines' | 'math_grid' | 'blank';
 
@@ -23,6 +24,12 @@ const TRACE_PRESETS = [
   { label: '٣ + ٤ = ٧', value: '٣ + ٤ = ٧' },
 ];
 
+const TRACE_QUICK_CHIPS: Record<'ar' | 'en' | 'num', string[]> = {
+  ar: ['أ', 'ب', 'ت', 'ث', 'ج', 'ح', 'خ', 'د', 'ر', 'س', 'ش', 'ص', 'ع', 'م', 'ن', 'هـ', 'و', 'ي'],
+  en: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'M', 'S', 'a', 'b', 'c', 'm', 's'],
+  num: ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '1', '2', '3', '4', '5'],
+};
+
 export function HandwritingBoardPanel() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
@@ -32,6 +39,8 @@ export function HandwritingBoardPanel() {
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
   const [traceText, setTraceText] = useState('أ  ب  ت');
+  const [dottedMode, setDottedMode] = useState(true);
+  const [chipGroup, setChipGroup] = useState<'ar' | 'en' | 'num'>('ar');
   const [canUndo, setCanUndo] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportedImg, setExportedImg] = useState<{ url: string; blob?: Blob } | null>(null);
@@ -204,15 +213,34 @@ export function HandwritingBoardPanel() {
 
     if (traceText) {
       octx.save();
-      octx.fillStyle = 'rgba(19, 34, 31, 0.1)';
-      octx.font = `800 ${Math.round(52 * dpr)}px Cairo, 'IBM Plex Sans Arabic', Arial, sans-serif`;
+      octx.font = `800 ${Math.round(58 * dpr)}px Cairo, 'IBM Plex Sans Arabic', Arial, sans-serif`;
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
-      octx.fillText(traceText, out.width / 2, out.height / 2);
+      if (dottedMode) {
+        octx.strokeStyle = 'rgba(21, 72, 158, 0.45)';
+        octx.lineWidth = Math.max(2, 2.2 * dpr);
+        octx.setLineDash([4 * dpr, 5 * dpr]);
+        octx.strokeText(traceText, out.width / 2, out.height / 2);
+        octx.fillStyle = 'rgba(21, 72, 158, 0.05)';
+        octx.fillText(traceText, out.width / 2, out.height / 2);
+      } else {
+        octx.fillStyle = 'rgba(19, 34, 31, 0.12)';
+        octx.fillText(traceText, out.width / 2, out.height / 2);
+      }
       octx.restore();
     }
 
     octx.drawImage(canvas, 0, 0);
+
+    // Subtle copyright stamp along bottom edge
+    octx.save();
+    octx.fillStyle = 'rgba(21, 72, 158, 0.55)';
+    octx.font = `700 ${Math.max(11, Math.round(12 * dpr))}px Cairo, 'IBM Plex Sans Arabic', Arial, sans-serif`;
+    octx.textAlign = 'center';
+    octx.textBaseline = 'bottom';
+    octx.fillText('سؤال وجواب - الإدريسي © ٢٠٢٦/٢٠٢٧', out.width / 2, out.height - Math.max(4, Math.round(6 * dpr)));
+    octx.restore();
+
     return out;
   };
 
@@ -437,16 +465,108 @@ export function HandwritingBoardPanel() {
         </div>
       )}
 
+      {/* Dotted Tracing Letter Picker Bar */}
+      <div className="bg-canvas border border-border-hairline rounded-xl p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDottedMode((d) => !d)}
+              className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                dottedMode
+                  ? 'bg-[#15489E] border-[#15489E] text-white'
+                  : 'bg-surface border-border-hairline text-ink-muted hover:text-ink'
+              }`}
+            >
+              {dottedMode ? 'وضع التنقيط مفعّل ✓' : 'تفعيل وضع التنقيط'}
+            </button>
+
+            <div className="inline-flex items-center gap-0.5 p-0.5 bg-surface-muted rounded-lg">
+              {(
+                [
+                  { id: 'ar', label: 'عربي' },
+                  { id: 'en', label: 'English' },
+                  { id: 'num', label: 'أرقام' },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setChipGroup(g.id)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                    chipGroup === g.id ? 'bg-surface text-ink shadow-xs' : 'text-ink-muted'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {traceText && (
+            <button
+              type="button"
+              onClick={() =>
+                speakSmart(traceText.replace(/\s+/g, ' '), {
+                  lang: /[A-Za-z]/.test(traceText) ? 'en' : 'ar',
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-soft text-accent text-[11px] font-bold cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              اسمع النطق
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TRACE_QUICK_CHIPS[chipGroup].map((ch) => (
+            <button
+              key={ch}
+              type="button"
+              onClick={() => {
+                setTraceText(ch);
+                setDottedMode(true);
+                speakSmart(ch, { lang: chipGroup === 'en' ? 'en' : 'ar' });
+              }}
+              className={`min-w-[34px] h-8 px-2 rounded-lg border text-xs font-extrabold cursor-pointer transition-colors ${
+                traceText === ch
+                  ? 'bg-[#15489E] border-[#15489E] text-white'
+                  : 'bg-surface border-border-hairline text-ink hover:border-[#15489E]'
+              }`}
+            >
+              {ch}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Drawing Surface */}
       <div className={`relative w-full h-[290px] sm:h-[340px] rounded-2xl border-2 border-border-hairline bg-[#FFFDF7] overflow-hidden ${bgClass}`}>
         {traceText && (
-          <div
+          <svg
             aria-hidden="true"
-            dir="auto"
-            className="pointer-events-none select-none absolute inset-0 flex items-center justify-center font-display text-5xl sm:text-7xl font-extrabold text-ink/10 tracking-wider text-center px-4"
+            viewBox="0 0 800 320"
+            preserveAspectRatio="xMidYMid meet"
+            className="pointer-events-none select-none absolute inset-0 w-full h-full"
           >
-            {traceText}
-          </div>
+            <text
+              x="400"
+              y="175"
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontFamily="Cairo, 'IBM Plex Sans Arabic', Arial, sans-serif"
+              fontWeight="800"
+              fontSize={traceText.length <= 2 ? '190' : traceText.length <= 6 ? '115' : '78'}
+              fill={dottedMode ? 'rgba(21,72,158,0.05)' : 'rgba(19,34,31,0.11)'}
+              stroke={dottedMode ? 'rgba(21,72,158,0.52)' : 'none'}
+              strokeWidth={dottedMode ? '3.5' : '0'}
+              strokeDasharray={dottedMode ? '7 8' : undefined}
+              strokeLinecap="round"
+            >
+              {traceText}
+            </text>
+          </svg>
         )}
         <canvas
           ref={canvasRef}

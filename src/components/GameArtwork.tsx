@@ -30,7 +30,10 @@ export type GameArtworkId =
   | 'flashcards'
   | 'geometry'
   | 'rewards'
-  | 'timeline';
+  | 'timeline'
+  | 'memorize'
+  | 'phonics'
+  | 'tournament';
 
 export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   speed: 'from-sky-100 via-blue-50 to-indigo-100 border-blue-200/80',
@@ -65,6 +68,9 @@ export const GAME_STAGE_STYLES: Record<GameArtworkId, string> = {
   geometry: 'from-blue-100 via-sky-50 to-teal-100 border-blue-200/80',
   rewards: 'from-rose-100 via-amber-50 to-pink-100 border-rose-200/80',
   timeline: 'from-amber-100 via-orange-50 to-yellow-100 border-amber-200/80',
+  memorize: 'from-emerald-100 via-teal-50 to-cyan-100 border-teal-200/80',
+  phonics: 'from-purple-100 via-indigo-50 to-sky-100 border-indigo-200/80',
+  tournament: 'from-orange-100 via-amber-50 to-rose-100 border-orange-200/80',
 };
 
 interface GameArtworkProps {
@@ -633,6 +639,36 @@ export function GameArtwork({ id, className = 'w-16 h-16 sm:w-20 sm:h-20' }: Gam
           <circle cx="24" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
           <circle cx="44" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
           <circle cx="62" cy="64" r="4" fill="#FFFFFF" stroke="#15489E" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'memorize':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <path d="M16 20 Q28 14 40 22 Q52 14 64 20 V58 Q52 52 40 60 Q28 52 16 58 Z" fill="#FFFFFF" stroke="#0F6A5B" strokeWidth="2.5" strokeLinejoin="round" />
+          <line x1="40" y1="22" x2="40" y2="60" stroke="#0F6A5B" strokeWidth="2" />
+          <circle cx="52" cy="36" r="5" fill="#FCD34D" opacity="0.85" />
+          <path d="M24 32 H34 M24 40 H34 M46 46 H56" stroke="#0F6A5B" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'phonics':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <rect x="14" y="18" width="52" height="44" rx="12" fill="#EDE9FE" stroke="#5B4B8A" strokeWidth="2.5" />
+          <text x="40" y="47" textAnchor="middle" fontSize="22" fontWeight="800" fill="#5B4B8A" fontFamily="sans-serif">ABC</text>
+          <path d="M26 66 L34 60 H46 L54 66" fill="#F59E0B" opacity="0.7" />
+        </svg>
+      );
+
+    case 'tournament':
+      return (
+        <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+          <path d="M24 18 H56 V34 C56 46, 48 52, 40 52 C32 52, 24 46, 24 34 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="2.5" />
+          <rect x="36" y="52" width="8" height="10" fill="#D97706" />
+          <rect x="26" y="62" width="28" height="7" rx="3" fill="#B45309" />
+          <circle cx="16" cy="28" r="6" fill="#0F6A5B" />
+          <circle cx="64" cy="28" r="6" fill="#DC6B2F" />
         </svg>
       );
   }

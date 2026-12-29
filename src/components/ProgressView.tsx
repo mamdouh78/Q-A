@@ -36,6 +36,7 @@ import type {
   StudyQuestion,
 } from '../types';
 import { loadCompletedStudyBookIds } from '../data/studyBooksData';
+import { CertificateAlbumPanel } from './CertificateAlbumPanel';
 import { CertificatePanel } from './CertificatePanel';
 import { HomeRewardsPanel } from './HomeRewardsPanel';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
@@ -65,9 +66,10 @@ interface ProgressViewProps {
   onRecordAnswer: (q: StudyQuestion, isCorrect: boolean) => void;
   onReviewInStudyBook?: (q: StudyQuestion) => void;
   onOpenShowcase?: (studentId?: string) => void;
+  initialTab?: ProgressTab;
 }
 
-type ProgressTab = 'kids' | 'weekly' | 'badges' | 'rewards' | 'certificate' | 'planner' | 'mistakes' | 'history';
+export type ProgressTab = 'kids' | 'weekly' | 'badges' | 'rewards' | 'certificate' | 'album' | 'planner' | 'mistakes' | 'history';
 
 function renderBadgeIcon(key: StudentBadge['iconKey']) {
   switch (key) {
@@ -120,10 +122,14 @@ export function ProgressView({
   onRecordAnswer,
   onReviewInStudyBook,
   onOpenShowcase,
+  initialTab,
 }: ProgressViewProps) {
   const showcaseRev = useStudentShowcaseRevision();
   void showcaseRev;
-  const [activeTab, setActiveTab] = useState<ProgressTab>('kids');
+  const [activeTab, setActiveTab] = useState<ProgressTab>(initialTab || 'kids');
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [reportScope, setReportScope] = useState<string>('all');
   const [examFilter, setExamFilter] = useState<'all' | 'midyear'>('all');
   const [activityStats, setActivityStats] = useState(() => loadActivityStats());
@@ -275,6 +281,7 @@ export function ProgressView({
             { id: 'badges' as const, label: `الشارات (${toArabicDigits(honor.unlockedCount)}/${toArabicDigits(honor.badges.length)})` },
             { id: 'rewards' as const, label: 'المكافآت' },
             { id: 'certificate' as const, label: 'شهادة التفوق' },
+            { id: 'album' as const, label: 'ألبوم الشهادات' },
             { id: 'planner' as const, label: 'خطة المذاكرة' },
             { id: 'mistakes' as const, label: `كراسة الأخطاء (${toArabicDigits(reviewCount)})` },
             { id: 'history' as const, label: `السجل والصفوف` },
@@ -690,6 +697,14 @@ export function ProgressView({
           xp={honor.xp}
           masteredCount={masteredCount}
           streakDays={honor.streakDays}
+        />
+      )}
+
+      {/* ================= TAB: CERTIFICATE ALBUM ================= */}
+      {activeTab === 'album' && (
+        <CertificateAlbumPanel
+          studentFilterId={reportScope}
+          onCreateNew={() => setActiveTab('certificate')}
         />
       )}
 

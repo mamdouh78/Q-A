@@ -215,7 +215,7 @@ body,
 }
 
 @page {
-  margin: 12mm;
+  margin: 12mm 12mm 16mm 12mm;
   size: auto;
 }
 
@@ -253,7 +253,7 @@ body,
     zoom: 1 !important;
   }
   body.alidrisi-printing #alidrisi-print-root,
-  body.alidrisi-printing #alidrisi-print-root * {
+  body.alidrisi-printing #alidrisi-print-root *:not(.alidrisi-wm-text) {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     animation: none !important;
@@ -264,6 +264,54 @@ body,
     backdrop-filter: none !important;
     zoom: 1 !important;
     overflow: visible !important;
+  }
+  .alidrisi-print-watermark {
+    display: flex !important;
+    position: fixed !important;
+    inset: 0 !important;
+    flex-direction: column !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    pointer-events: none !important;
+    z-index: 9998 !important;
+    overflow: hidden !important;
+  }
+  .alidrisi-wm-row {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    gap: 24px !important;
+  }
+  .alidrisi-wm-text {
+    font-family: 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif !important;
+    font-size: 26pt !important;
+    font-weight: 900 !important;
+    color: rgba(21, 72, 158, 0.065) !important;
+    white-space: nowrap !important;
+    transform: rotate(-28deg) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    user-select: none !important;
+  }
+  .alidrisi-print-footer {
+    display: flex !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 9999 !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 5px 12px !important;
+    border-top: 1px solid #cbd5e1 !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    color: #334155 !important;
+    font-family: 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif !important;
+    font-size: 8.5pt !important;
+    font-weight: 700 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   body.alidrisi-printing #alidrisi-print-root img,
   body.alidrisi-printing #alidrisi-print-root svg {

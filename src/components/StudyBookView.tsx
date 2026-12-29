@@ -76,11 +76,14 @@ import { CelebrationOverlay } from './CelebrationOverlay';
 import { ExamNightMegaBooklet } from './ExamNightMegaBooklet';
 import { speakText, stopSpeaking } from './InteractiveExamLab';
 import { LessonDiagram } from './LessonDiagram';
+import { resolveVisualBookletForLesson } from '../data/visualBookletLibrary';
+import { VisualBookletLibraryView, VisualBookletViewer } from './VisualBookletViewer';
 
 export interface StudyBookTarget {
   gradeId: string;
   subjectId: string;
   unitTitle?: string;
+  openVisualLibrary?: boolean;
 }
 
 interface StudyBookViewProps {
@@ -277,6 +280,8 @@ export function StudyBookView({
     loadStudentStudyTracker(activeStudent?.id),
   );
   const [megaBookletOpen, setMegaBookletOpen] = useState(false);
+  const [visualLibraryOpen, setVisualLibraryOpen] = useState(false);
+  const [showVisualInLesson, setShowVisualInLesson] = useState(false);
 
   // Hands-free Auto-Play Audio Flashcards state
   const [autoPlayActive, setAutoPlayActive] = useState(false);
@@ -588,6 +593,7 @@ export function StudyBookView({
     setSpeakingPage(false);
     setSpeakingPointKey(null);
     setOpenBookId(book.id);
+    setShowVisualInLesson(false);
     setFlipDir(null);
     setSwipeOffset(0);
     setPageIdx(initialPage);
@@ -611,9 +617,14 @@ export function StudyBookView({
 
   useEffect(() => {
     if (!initialTarget) return;
-    const { gradeId: tGradeId, subjectId: tSubjectId, unitTitle } = initialTarget;
+    const { gradeId: tGradeId, subjectId: tSubjectId, unitTitle, openVisualLibrary } = initialTarget;
     if (tGradeId && grades.some((g) => g.id === tGradeId)) {
       setGradeId(tGradeId);
+    }
+    if (openVisualLibrary) {
+      setVisualLibraryOpen(true);
+      onClearTarget?.();
+      return;
     }
     setSubjectFilter(tSubjectId || 'all');
     setBookKindFilter('all');
@@ -658,6 +669,7 @@ export function StudyBookView({
 
   const flipToPage = (nextPage: number) => {
     if (nextPage === pageIdx || nextPage < 0 || nextPage > 2) return;
+    setShowVisualInLesson(false);
     stopAutoPlay();
     stopSpeaking();
     setSpeakingPage(false);
@@ -855,22 +867,65 @@ export function StudyBookView({
         const parsed = JSON.parse(text);
         const list: Partial<StudyBookLesson>[] = Array.isArray(parsed) ? parsed : [parsed];
         const valid = list
-          .filter((item) => item && typeof item.title === 'string')
+          .filter((item): item is Partial<StudyBookLesson> => Boolean(item && typeof item === 'object' && typeof item.title === 'string' && item.title.trim().length > 0))
+          .slice(0, 50)
           .map(
             (item, idx): StudyBookLesson => ({
               id: `custom-book-${Date.now()}-${idx}`,
               gradeId: item.gradeId && grades.some((g) => g.id === item.gradeId) ? item.gradeId : gradeId,
-              subjectId: item.subjectId || 'arabic',
+              subjectId: typeof item.subjectId === 'string' && item.subjectId.trim() ? item.subjectId.slice(0, 32) : 'arabic',
               term: item.term === 'term2' ? 'term2' : 'term1',
               lessonNumber: customBooks.length + idx + 1,
-              title: String(item.title),
-              subtitle: String(item.subtitle || 'ملخص درس مستورد'),
-              readingMinutes: Number(item.readingMinutes) || 4,
-              storyIntro: String(item.storyIntro || ''),
-              keyPoints: Array.isArray(item.keyPoints) ? item.keyPoints : [],
-              rememberRule: String(item.rememberRule || ''),
-              workedExamples: Array.isArray(item.workedExamples) ? item.workedExamples : [],
-              exercises: Array.isArray(item.exercises) ? item.exercises : [],
+              title: String(item.title).trim().slice(0, 140),
+              subtitle: String(item.subtitle || 'ملخص درس مستورد').trim().slice(0, 200),
+              readingMinutes: Math.min(60, Math.max(1, Number(item.readingMinutes) || 4)),
+              storyIntro: typeof item.storyIntro === 'string' ? item.storyIntro.slice(0, 1500) : '',
+              keyPoints: Array.isArray(item.keyPoints)
+                ? item.keyPoints
+                    .filter((kp): kp is { title: string; body: string } => Boolean(kp && typeof kp === 'object' && typeof kp.title === 'string' && typeof kp.body === 'string'))
+                    .slice(0, 20)
+                    .map((kp) => ({ title: kp.title.slice(0, 160), body: kp.body.slice(0, 1000) }))
+                : [],
+              rememberRule: typeof item.rememberRule === 'string' ? item.rememberRule.slice(0, 600) : '',
+              workedExamples: Array.isArray(item.workedExamples)
+                ? item.workedExamples
+                    .filter((ex): ex is StudyBookLesson['workedExamples'][number] =>
+                      Boolean(
+                        ex &&
+                          typeof ex === 'object' &&
+                          typeof ex.problem === 'string' &&
+                          typeof ex.finalAnswer === 'string',
+                      ),
+                    )
+                    .slice(0, 15)
+                    .map((ex) => ({
+                      problem: ex.problem.slice(0, 400),
+                      ...(typeof ex.given === 'string' ? { given: ex.given.slice(0, 300) } : {}),
+                      steps: Array.isArray(ex.steps)
+                        ? ex.steps
+                            .filter((s) =>
+                              Boolean(
+                                s &&
+                                  typeof s === 'object' &&
+                                  typeof s.stepTitle === 'string' &&
+                                  typeof s.detail === 'string',
+                              ),
+                            )
+                            .slice(0, 10)
+                            .map((s) => ({
+                              stepTitle: s.stepTitle.slice(0, 160),
+                              detail: s.detail.slice(0, 400),
+                            }))
+                        : [],
+                      finalAnswer: ex.finalAnswer.slice(0, 400),
+                      ...(typeof ex.tip === 'string' ? { tip: ex.tip.slice(0, 300) } : {}),
+                    }))
+                : [],
+              exercises: Array.isArray(item.exercises)
+                ? item.exercises
+                    .filter((ex): ex is StudyBookLesson['exercises'][number] => Boolean(ex && typeof ex === 'object' && typeof ex.prompt === 'string' && Array.isArray(ex.options) && typeof ex.correctIndex === 'number'))
+                    .slice(0, 25)
+                : [],
               isCustom: true,
             }),
           );
@@ -1164,14 +1219,17 @@ export function StudyBookView({
         )}
 
         {/* Clickable Book Chapter Tabs */}
-        <div className="no-print grid grid-cols-3 gap-1.5 p-1 bg-surface-muted border border-border-hairline rounded-2xl">
+        <div className="no-print grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-surface-muted border border-border-hairline rounded-2xl">
           {PAGE_LABELS.map((label, idx) => {
-            const active = pageIdx === idx;
+            const active = !showVisualInLesson && pageIdx === idx;
             return (
               <button
                 key={label}
                 type="button"
-                onClick={() => flipToPage(idx)}
+                onClick={() => {
+                  setShowVisualInLesson(false);
+                  flipToPage(idx);
+                }}
                 className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-sm font-bold transition-all text-center cursor-pointer ${
                   active
                     ? 'bg-[#15489E] text-white shadow-sm'
@@ -1182,8 +1240,36 @@ export function StudyBookView({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              stopAutoPlay();
+              stopSpeaking();
+              setSpeakingPage(false);
+              setShowVisualInLesson(true);
+              playPageTurnSound();
+            }}
+            className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-sm font-bold transition-all text-center cursor-pointer inline-flex items-center justify-center gap-1 ${
+              showVisualInLesson
+                ? 'bg-[#0F6A5B] text-white shadow-sm'
+                : 'text-[#0F6A5B] hover:bg-surface/60'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>٤. الملزمة المصوّرة</span>
+          </button>
         </div>
 
+        {/* Inline Visual Infographic Booklet View when 4th tab is active */}
+        {showVisualInLesson ? (
+          <VisualBookletViewer
+            booklet={resolveVisualBookletForLesson(openBook)}
+            gradeLabel={bookGrade?.shortName}
+            studentName={activeStudent?.name}
+            compact
+          />
+        ) : (
+        <>
         {/* Mistake Deep-Link Banner */}
         {mistakeBannerTopic && (
           <div className="no-print bg-[#ECFDF5] border border-[#6EE7B7] rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#065F46]">
@@ -2253,7 +2339,26 @@ export function StudyBookView({
             </footer>
           </div>
         </article>
+        </>
+        )}
       </div>
+    );
+  }
+
+  // ===================== VISUAL BOOKLET LIBRARY VIEW (PER GRADE & SUBJECT) =====================
+  if (visualLibraryOpen) {
+    return (
+      <VisualBookletLibraryView
+        grades={grades}
+        allStudyBooks={allBooks}
+        defaultGradeId={gradeId}
+        studentName={activeStudent?.name}
+        onChangeGrade={(gId) => {
+          setGradeId(gId);
+          onChangeGrade(gId);
+        }}
+        onClose={() => setVisualLibraryOpen(false)}
+      />
     );
   }
 
@@ -2277,6 +2382,15 @@ export function StudyBookView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVisualLibraryOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F6A5B] text-white text-xs sm:text-sm font-extrabold hover:bg-[#0B5246] transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            الملزمة المصوّرة (كل صف)
+          </button>
+
           <button
             type="button"
             onClick={() => setMegaBookletOpen(true)}

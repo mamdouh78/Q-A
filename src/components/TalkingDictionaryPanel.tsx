@@ -1,6 +1,24 @@
-import { BookOpenText, CheckCircle2, Play, RotateCcw, Search, Sparkles, Volume2, VolumeX, XCircle } from 'lucide-react';
+import {
+  BookOpenText,
+  CheckCircle2,
+  GraduationCap,
+  Play,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  XCircle,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toArabicDigits } from '../data/grades';
+import {
+  type DictTerm,
+  type GradeVocabEntry,
+  GRADE_TERM_VOCAB,
+  getVocabCountByGradeAndTerm,
+  getVocabForGradeAndTerm,
+} from '../data/englishVocabByGrade';
+import { BUILT_IN_GRADES, toArabicDigits } from '../data/grades';
 import {
   playCelebrationSound,
   playCorrectSound,
@@ -8,108 +26,15 @@ import {
 } from '../lib/soundEffects';
 import { isSpeechAvailable, speakSmart, stopAllSpeech } from '../lib/speech';
 import { addBonusStars } from '../lib/starBank';
+import type { GradeDefinition } from '../types';
 
-type DictStage = 'lower' | 'upper' | 'prep';
-type DictTerm = 'term1' | 'term2';
+export const VOCAB_ENTRIES = GRADE_TERM_VOCAB;
 
-interface VocabEntry {
-  word: string;
-  ar: string;
-  phonetic: string;
-  example: string;
-  stage: DictStage;
-  term: DictTerm;
-}
+const MASTERED_KEY_PREFIX = 'alidrisi_dict_mastered_v2_';
 
-const MASTERED_KEY_PREFIX = 'alidrisi_dict_mastered_v1_';
-
-const STAGE_OPTIONS: { id: 'all' | DictStage; label: string }[] = [
-  { id: 'all', label: 'كل المراحل' },
-  { id: 'lower', label: '١–٣ ابتدائي' },
-  { id: 'upper', label: '٤–٦ ابتدائي' },
-  { id: 'prep', label: '١–٣ إعدادي' },
-];
-
-export const VOCAB_ENTRIES: VocabEntry[] = [
-  // ==================== TERM 1 VOCABULARY ====================
-  // Lower Primary (Term 1) — 10 words
-  { word: 'school', ar: 'مدرسة', phonetic: 'سكول', example: 'I go to school every morning.', stage: 'lower', term: 'term1' },
-  { word: 'teacher', ar: 'معلم / معلمة', phonetic: 'تيتشر', example: 'My teacher is very kind.', stage: 'lower', term: 'term1' },
-  { word: 'family', ar: 'أسرة / عائلة', phonetic: 'فاميلي', example: 'I love my wonderful family.', stage: 'lower', term: 'term1' },
-  { word: 'friend', ar: 'صديق', phonetic: 'فريند', example: 'My best friend helps me study.', stage: 'lower', term: 'term1' },
-  { word: 'garden', ar: 'حديقة', phonetic: 'جاردن', example: 'There are red flowers in the garden.', stage: 'lower', term: 'term1' },
-  { word: 'breakfast', ar: 'إفطار', phonetic: 'بريكفاست', example: 'I eat healthy breakfast before class.', stage: 'lower', term: 'term1' },
-  { word: 'sunny', ar: 'مشمس', phonetic: 'صني', example: 'The weather is sunny today.', stage: 'lower', term: 'term1' },
-  { word: 'animal', ar: 'حيوان', phonetic: 'أنيمال', example: 'The lion is a strong animal.', stage: 'lower', term: 'term1' },
-  { word: 'library', ar: 'مكتبة', phonetic: 'لايبراري', example: 'We read quiet books in the library.', stage: 'lower', term: 'term1' },
-  { word: 'morning', ar: 'صباح', phonetic: 'مورنينج', example: 'Good morning, class!', stage: 'lower', term: 'term1' },
-
-  // Upper Primary (Term 1) — 10 words
-  { word: 'science', ar: 'علوم', phonetic: 'ساينس', example: 'Science teaches us about nature.', stage: 'upper', term: 'term1' },
-  { word: 'environment', ar: 'البيئة', phonetic: 'إنفايرونمنت', example: 'We must protect our clean environment.', stage: 'upper', term: 'term1' },
-  { word: 'museum', ar: 'متحف', phonetic: 'ميوزيم', example: 'Omar visited the Egyptian museum.', stage: 'upper', term: 'term1' },
-  { word: 'healthy', ar: 'صحي', phonetic: 'هيلثي', example: 'Fruits and vegetables are healthy foods.', stage: 'upper', term: 'term1' },
-  { word: 'river', ar: 'نهر', phonetic: 'ريفر', example: 'The Nile River flows through Egypt.', stage: 'upper', term: 'term1' },
-  { word: 'desert', ar: 'صحراء', phonetic: 'ديزرت', example: 'Camels live comfortably in the desert.', stage: 'upper', term: 'term1' },
-  { word: 'electricity', ar: 'كهرباء', phonetic: 'إلكتريسيتي', example: 'Save electricity by turning off lights.', stage: 'upper', term: 'term1' },
-  { word: 'compass', ar: 'بوصلة', phonetic: 'كمباس', example: 'A compass shows us the north.', stage: 'upper', term: 'term1' },
-  { word: 'festival', ar: 'احتفال / مهرجان', phonetic: 'فيستيفال', example: 'Families enjoy the harvest festival.', stage: 'upper', term: 'term1' },
-  { word: 'recycle', ar: 'يعيد التدوير', phonetic: 'ريسايكل', example: 'We recycle paper and plastic bottles.', stage: 'upper', term: 'term1' },
-
-  // Preparatory (Term 1) — 10 words
-  { word: 'achievement', ar: 'إنجاز', phonetic: 'أتشييفمنت', example: 'Winning the prize was a great achievement.', stage: 'prep', term: 'term1' },
-  { word: 'renewable', ar: 'متجدد', phonetic: 'رينيوابل', example: 'Solar energy is a renewable resource.', stage: 'prep', term: 'term1' },
-  { word: 'technology', ar: 'تكنولوجيا', phonetic: 'تكنولوجي', example: 'Modern technology makes learning faster.', stage: 'prep', term: 'term1' },
-  { word: 'volunteer', ar: 'متطوع', phonetic: 'فولنتير', example: 'She works as a volunteer on weekends.', stage: 'prep', term: 'term1' },
-  { word: 'knowledge', ar: 'معرفة', phonetic: 'نوليدج', example: 'Reading increases our knowledge.', stage: 'prep', term: 'term1' },
-  { word: 'pollution', ar: 'تلوث', phonetic: 'بوليوشن', example: 'Planting trees reduces air pollution.', stage: 'prep', term: 'term1' },
-  { word: 'discover', ar: 'يكتشف', phonetic: 'ديسكفر', example: 'Scientists discover new facts every year.', stage: 'prep', term: 'term1' },
-  { word: 'community', ar: 'مجتمع', phonetic: 'كوميونيتي', example: 'We work together to help our community.', stage: 'prep', term: 'term1' },
-  { word: 'heritage', ar: 'تراث', phonetic: 'هيريتج', example: 'Egypt has a rich cultural heritage.', stage: 'prep', term: 'term1' },
-  { word: 'solution', ar: 'حل', phonetic: 'سوليوشن', example: 'Teamwork helps us find the best solution.', stage: 'prep', term: 'term1' },
-
-  // ==================== TERM 2 VOCABULARY ====================
-  // Lower Primary (Term 2) — 10 words
-  { word: 'spring', ar: 'فصل الربيع', phonetic: 'سبرينج', example: 'Flowers bloom in spring.', stage: 'lower', term: 'term2' },
-  { word: 'plant', ar: 'نبات / يزرع', phonetic: 'بلانت', example: 'We plant green seeds in the soil.', stage: 'lower', term: 'term2' },
-  { word: 'seed', ar: 'بذرة', phonetic: 'سيد', example: 'A tiny seed grows into a big tree.', stage: 'lower', term: 'term2' },
-  { word: 'weather', ar: 'الطقس', phonetic: 'ويذر', example: 'Spring weather is warm and pleasant.', stage: 'lower', term: 'term2' },
-  { word: 'butterfly', ar: 'فراشة', phonetic: 'باترفلاي', example: 'Colorful butterflies fly over flowers.', stage: 'lower', term: 'term2' },
-  { word: 'ocean', ar: 'محيط', phonetic: 'أوشن', example: 'Blue whales live in the ocean.', stage: 'lower', term: 'term2' },
-  { word: 'rainbow', ar: 'قوس قزح', phonetic: 'رينبو', example: 'A rainbow appears after the rain.', stage: 'lower', term: 'term2' },
-  { word: 'pet', ar: 'حيوان أليف', phonetic: 'بِت', example: 'My pet cat drinks milk.', stage: 'lower', term: 'term2' },
-  { word: 'flower', ar: 'زهرة / وردة', phonetic: 'فلاور', example: 'This red flower smells nice.', stage: 'lower', term: 'term2' },
-  { word: 'planet', ar: 'كوكب', phonetic: 'بلانِت', example: 'Earth is our green planet.', stage: 'lower', term: 'term2' },
-
-  // Upper Primary (Term 2) — 10 words
-  { word: 'ecosystem', ar: 'نظام بيئي', phonetic: 'إيكوسيستم', example: 'Plants and animals form a balanced ecosystem.', stage: 'upper', term: 'term2' },
-  { word: 'habitat', ar: 'موطن طبيعي', phonetic: 'هابيتات', example: 'Polar bears live in an arctic habitat.', stage: 'upper', term: 'term2' },
-  { word: 'telescope', ar: 'تلسكوب (منظار فلكي)', phonetic: 'تيلسكوب', example: 'Astronomers use a telescope to watch stars.', stage: 'upper', term: 'term2' },
-  { word: 'climate', ar: 'المناخ', phonetic: 'كلايمت', example: 'Egypt has a warm and sunny climate.', stage: 'upper', term: 'term2' },
-  { word: 'pyramid', ar: 'هرم', phonetic: 'بيراميد', example: 'Tourists visit the Giza pyramid.', stage: 'upper', term: 'term2' },
-  { word: 'solar energy', ar: 'طاقة شمسية', phonetic: 'سولار إنرجي', example: 'Solar energy is clean and safe.', stage: 'upper', term: 'term2' },
-  { word: 'gravity', ar: 'الجاذبية', phonetic: 'جرافيتي', example: 'Gravity pulls objects toward the Earth.', stage: 'upper', term: 'term2' },
-  { word: 'discovery', ar: 'اكتشاف', phonetic: 'ديسكفري', example: 'Scientific discovery helps humanity.', stage: 'upper', term: 'term2' },
-  { word: 'magnet', ar: 'مغناطيس', phonetic: 'ماجنِت', example: 'A magnet attracts iron nails.', stage: 'upper', term: 'term2' },
-  { word: 'friction', ar: 'الاحتكاك', phonetic: 'فريكشن', example: 'Friction slows down a moving ball.', stage: 'upper', term: 'term2' },
-
-  // Preparatory (Term 2) — 10 words
-  { word: 'astronomy', ar: 'علم الفلك', phonetic: 'أسترونومي', example: 'Astronomy is the study of stars and planets.', stage: 'prep', term: 'term2' },
-  { word: 'organism', ar: 'كائن حي', phonetic: 'أورجانيزم', example: 'Every living organism needs water to survive.', stage: 'prep', term: 'term2' },
-  { word: 'molecule', ar: 'جزيء', phonetic: 'موليكيول', example: 'Water molecules consist of hydrogen and oxygen.', stage: 'prep', term: 'term2' },
-  { word: 'equation', ar: 'معادلة رياضية', phonetic: 'إيكويشن', example: 'We solved the algebraic equation easily.', stage: 'prep', term: 'term2' },
-  { word: 'hypothesis', ar: 'فرضية علمية', phonetic: 'هايبوثيسيس', example: 'Scientists test their hypothesis in the lab.', stage: 'prep', term: 'term2' },
-  { word: 'biodiversity', ar: 'التنوع البيولوجي', phonetic: 'بايودايفرستي', example: 'Protecting nature preserves biodiversity.', stage: 'prep', term: 'term2' },
-  { word: 'radiation', ar: 'إشعاع / طاقة حرارية', phonetic: 'رادييشن', example: 'The sun emits light and heat radiation.', stage: 'prep', term: 'term2' },
-  { word: 'sustainability', ar: 'التنمية المستدامة', phonetic: 'سستينابيليتي', example: 'Sustainability ensures resources for future generations.', stage: 'prep', term: 'term2' },
-  { word: 'experiment', ar: 'تجربة علمية', phonetic: 'إكسبيرمنت', example: 'We did a fun experiment in science class.', stage: 'prep', term: 'term2' },
-  { word: 'velocity', ar: 'السرعة المتجهة', phonetic: 'فيلوسيتي', example: 'Velocity measures speed in a specific direction.', stage: 'prep', term: 'term2' },
-];
-
-function inferDefaultStage(gradeId: string): 'all' | DictStage {
-  if (gradeId.endsWith('m')) return 'prep';
-  if (gradeId === 'grade-1p' || gradeId === 'grade-2p' || gradeId === 'grade-3p') return 'lower';
-  return 'upper';
+function normalizeGradeId(rawId: string, list: GradeDefinition[]): string {
+  if (list.some((g) => g.id === rawId)) return rawId;
+  return list[0]?.id ?? 'grade-1p';
 }
 
 function loadMastered(studentId?: string | null): string[] {
@@ -131,20 +56,26 @@ function saveMastered(list: string[], studentId?: string | null): void {
 }
 
 interface DictQuizItem {
-  target: VocabEntry;
-  options: VocabEntry[];
+  target: GradeVocabEntry;
+  options: GradeVocabEntry[];
 }
 
 export function TalkingDictionaryPanel({
   gradeId,
+  grades = BUILT_IN_GRADES,
   studentId,
 }: {
   gradeId: string;
+  grades?: GradeDefinition[];
   studentId?: string | null;
 }) {
+  const gradeOptions = grades.length > 0 ? grades : BUILT_IN_GRADES;
+  const [selectedGradeId, setSelectedGradeId] = useState<string>(() =>
+    normalizeGradeId(gradeId, gradeOptions),
+  );
+  const [selectedTerm, setSelectedTerm] = useState<DictTerm>('term1');
+  const [selectedUnit, setSelectedUnit] = useState<string>('all');
   const [query, setQuery] = useState<string>('');
-  const [stage, setStage] = useState<'all' | DictStage>(() => inferDefaultStage(gradeId));
-  const [termFilter, setTermFilter] = useState<'all' | DictTerm>('term2');
   const [slowMode, setSlowMode] = useState<boolean>(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
@@ -162,8 +93,10 @@ export function TalkingDictionaryPanel({
   const spellTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setStage(inferDefaultStage(gradeId));
-  }, [gradeId]);
+    setSelectedGradeId(normalizeGradeId(gradeId, gradeOptions));
+    setSelectedUnit('all');
+    setMode('browse');
+  }, [gradeId, gradeOptions]);
 
   useEffect(() => {
     setMasteredKeys(loadMastered(studentId));
@@ -190,20 +123,78 @@ export function TalkingDictionaryPanel({
     };
   }, []);
 
+  const currentGradeObj = useMemo(
+    () => gradeOptions.find((g) => g.id === selectedGradeId) ?? gradeOptions[0],
+    [gradeOptions, selectedGradeId],
+  );
+
+  // Strict grade + term slice — NEVER mixes grades or terms!
+  const gradeTermPool = useMemo(
+    () => getVocabForGradeAndTerm(selectedGradeId, selectedTerm),
+    [selectedGradeId, selectedTerm],
+  );
+
+  const term1Count = useMemo(
+    () => getVocabCountByGradeAndTerm(selectedGradeId, 'term1'),
+    [selectedGradeId],
+  );
+  const term2Count = useMemo(
+    () => getVocabCountByGradeAndTerm(selectedGradeId, 'term2'),
+    [selectedGradeId],
+  );
+
+  const unitOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const item of gradeTermPool) {
+      if (!seen.has(item.unit)) {
+        seen.add(item.unit);
+        list.push(item.unit);
+      }
+    }
+    return list;
+  }, [gradeTermPool]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return VOCAB_ENTRIES.filter((item) => {
-      if (stage !== 'all' && item.stage !== stage) return false;
-      if (termFilter !== 'all' && item.term !== termFilter) return false;
+    return gradeTermPool.filter((item) => {
+      if (selectedUnit !== 'all' && item.unit !== selectedUnit) return false;
       if (!q) return true;
-      return item.word.toLowerCase().includes(q) || item.ar.includes(q) || item.phonetic.includes(q);
+      return (
+        item.word.toLowerCase().includes(q) ||
+        item.ar.includes(q) ||
+        item.phonetic.includes(q) ||
+        item.unit.includes(q)
+      );
     });
-  }, [query, stage, termFilter]);
+  }, [gradeTermPool, selectedUnit, query]);
 
-  const masteredInView = useMemo(
-    () => filtered.filter((item) => masteredKeys.includes(`${item.word}-${item.term}`)).length,
-    [filtered, masteredKeys],
+  const makeKey = (item: GradeVocabEntry) => `${item.gradeId}-${item.term}-${item.word}`;
+
+  const masteredInGradeTerm = useMemo(
+    () => gradeTermPool.filter((item) => masteredKeys.includes(makeKey(item))).length,
+    [gradeTermPool, masteredKeys],
   );
+
+  const handleSelectGrade = (nextGradeId: string) => {
+    stopSpelling();
+    setSelectedGradeId(nextGradeId);
+    setSelectedUnit('all');
+    setQuery('');
+    setMode('browse');
+    setQuizDone(false);
+    setQuizItems([]);
+  };
+
+  const handleSelectTerm = (nextTerm: DictTerm) => {
+    stopSpelling();
+    setSelectedTerm(nextTerm);
+    setSelectedUnit('all');
+    setQuery('');
+    setMode('browse');
+    setQuizDone(false);
+    setQuizItems([]);
+  };
 
   const toggleMastered = (itemKey: string) => {
     setMasteredKeys((prev) => {
@@ -228,7 +219,7 @@ export function TalkingDictionaryPanel({
       onError: () => {
         setSpeakingKey(null);
         setSpeechNotice(
-          'تعذّر تشغيل النطق الصوتي على هذا الجهاز. تأكد من رفع الصوت وتثبيت أحدث نسخة أو فتحه عبر Chrome. يمكنك الاعتماد على النطق التقريبي بالعربي.',
+          'تعذّر تشغيل النطق الصوتي على هذا الجهاز. تأكد من رفع الصوت أو فتحه عبر Chrome. يمكنك الاعتماد على النطق التقريبي بالعربي.',
         );
       },
     });
@@ -239,7 +230,6 @@ export function TalkingDictionaryPanel({
     }
   };
 
-  // Visual + Audio step-by-step spelling so kids see each letter light up as it's spoken!
   const handleSpellLetters = (itemKey: string, word: string) => {
     stopSpelling();
     setSpeechNotice(null);
@@ -251,7 +241,6 @@ export function TalkingDictionaryPanel({
     const speakStep = (idx: number) => {
       if (spellRunRef.current !== runId) return;
       if (idx >= chars.length) {
-        // Finish by saying the full word slowly
         setActiveLetterIdx(-1);
         speakSmart(word, {
           lang: 'en',
@@ -291,7 +280,6 @@ export function TalkingDictionaryPanel({
         onEnd: goNext,
         onError: goNext,
       });
-      // Fallback timer so highlighting never gets stuck on devices without onEnd callback
       spellTimerRef.current = window.setTimeout(goNext, ok ? 950 : 600);
     };
 
@@ -300,10 +288,15 @@ export function TalkingDictionaryPanel({
 
   const handleStartQuiz = () => {
     stopSpelling();
-    const basePool = filtered.length >= 4 ? filtered : VOCAB_ENTRIES.filter((v) => v.term === (termFilter === 'all' ? 'term2' : termFilter));
-    const shuffledTargets = [...basePool].sort(() => Math.random() - 0.5).slice(0, 6);
+    // Strictly pull quiz targets & distractors from the EXACT selected grade & term!
+    const basePool = filtered.length >= 4 ? filtered : gradeTermPool;
+    if (basePool.length < 4) return;
+    const shuffledTargets = [...basePool]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, Math.min(8, basePool.length));
     const items: DictQuizItem[] = shuffledTargets.map((target) => {
-      const distractors = VOCAB_ENTRIES.filter((v) => v.word !== target.word)
+      const distractors = gradeTermPool
+        .filter((v) => v.word !== target.word)
         .sort(() => Math.random() - 0.5)
         .slice(0, 3);
       return {
@@ -346,11 +339,12 @@ export function TalkingDictionaryPanel({
         addBonusStars(finalScore, studentId);
         playCelebrationSound(true);
       }
-    }, 1000);
+    }, 950);
   };
 
   return (
-    <section className="bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 space-y-4">
+    <section className="bg-surface border border-border-hairline rounded-2xl p-4 sm:p-6 space-y-4">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-hairline pb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#EEF2FC] text-[#15489E] flex items-center justify-center shrink-0">
@@ -359,14 +353,14 @@ export function TalkingDictionaryPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-lg font-bold text-ink">
-                القاموس الناطق ({toArabicDigits(filtered.length)} كلمة)
+                القاموس الناطق — {currentGradeObj?.shortName}
               </h2>
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-accent-soft text-accent">
-                حفظت {toArabicDigits(masteredInView)} / {toArabicDigits(filtered.length)}
+                حفظت {toArabicDigits(masteredInGradeTerm)} / {toArabicDigits(gradeTermPool.length)}
               </span>
             </div>
             <p className="text-xs text-ink-muted mt-0.5">
-              مقسمة حسب الترم والمرحلة — نطق عادي وبطيء وتهجئة الحروف حرفاً بحرف مع تلوين كل حرف.
+              كل صف دراسي وكل ترم مفصول لوحده تماماً ({toArabicDigits(GRADE_TERM_VOCAB.length)} كلمة مصنّفة عبر {toArabicDigits(gradeOptions.length)} صفوف × ترمين).
             </p>
           </div>
         </div>
@@ -393,7 +387,7 @@ export function TalkingDictionaryPanel({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              اختبار سريع
+              اختبار {selectedTerm === 'term1' ? 'ترم ١' : 'ترم ٢'}
             </button>
           </div>
 
@@ -422,47 +416,93 @@ export function TalkingDictionaryPanel({
         </div>
       </div>
 
-      {/* Term & Stage Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-surface-muted p-2 rounded-xl">
-        <div className="inline-flex flex-wrap items-center gap-1">
-          {[
-            { id: 'term2' as const, label: 'الترم الثاني (استعداد)' },
-            { id: 'term1' as const, label: 'الترم الأول' },
-            { id: 'all' as const, label: 'الترمين' },
-          ].map((t) => (
+      {/* Strict Grade & Term Isolation Bar */}
+      <div className="bg-surface-muted rounded-2xl p-3 space-y-3 border border-border-hairline/70">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
+            <GraduationCap className="w-4 h-4 text-[#15489E]" aria-hidden="true" />
+            <span>اختر السنة الدراسية (كل صف مستقل):</span>
+          </div>
+
+          {/* Strict Term Toggle — NO mixed "all" mode */}
+          <div className="inline-flex items-center gap-1 p-1 bg-surface rounded-xl border border-border-hairline">
             <button
-              key={t.id}
               type="button"
-              onClick={() => {
-                setTermFilter(t.id);
-                setMode('browse');
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                termFilter === t.id ? 'bg-[#15489E] text-white shadow-xs' : 'text-ink-muted hover:text-ink'
+              onClick={() => handleSelectTerm('term1')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                selectedTerm === 'term1'
+                  ? 'bg-[#15489E] text-white shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
-              {t.label}
+              الترم الأول ({toArabicDigits(term1Count)})
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => handleSelectTerm('term2')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                selectedTerm === 'term2'
+                  ? 'bg-[#C2410C] text-white shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              الترم الثاني ({toArabicDigits(term2Count)})
+            </button>
+          </div>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1">
-          {STAGE_OPTIONS.map((opt) => (
+        {/* All 9 individual grades */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {gradeOptions.map((g) => {
+            const active = g.id === selectedGradeId;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => handleSelectGrade(g.id)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer whitespace-nowrap border transition-colors ${
+                  active
+                    ? 'bg-ink text-white border-ink shadow-xs'
+                    : 'bg-surface border-border-hairline text-ink-muted hover:border-ink/40 hover:text-ink'
+                }`}
+              >
+                {g.shortName}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Optional Unit Filter within the selected grade & term */}
+        {mode === 'browse' && unitOptions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border-hairline/70">
+            <span className="text-[11px] font-bold text-ink-muted ml-1">الوحدة:</span>
             <button
-              key={opt.id}
               type="button"
-              onClick={() => {
-                setStage(opt.id);
-                setMode('browse');
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                stage === opt.id ? 'bg-surface text-ink shadow-xs' : 'text-ink-muted'
+              onClick={() => setSelectedUnit('all')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                selectedUnit === 'all'
+                  ? 'bg-accent text-white'
+                  : 'bg-surface text-ink-muted border border-border-hairline hover:text-ink'
               }`}
             >
-              {opt.label}
+              كل وحدات {selectedTerm === 'term1' ? 'الترم الأول' : 'الترم الثاني'} ({toArabicDigits(gradeTermPool.length)})
             </button>
-          ))}
-        </div>
+            {unitOptions.map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setSelectedUnit(u)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  selectedUnit === u
+                    ? 'bg-accent text-white'
+                    : 'bg-surface text-ink-muted border border-border-hairline hover:text-ink'
+                }`}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {speechNotice && (
@@ -478,6 +518,9 @@ export function TalkingDictionaryPanel({
       {mode === 'quiz' ? (
         quizDone ? (
           <div className="text-center py-8 bg-canvas border border-border-hairline rounded-2xl space-y-3 p-5">
+            <p className="text-xs font-bold text-[#15489E]">
+              {currentGradeObj?.name} — {selectedTerm === 'term1' ? 'الترم الأول' : 'الترم الثاني'}
+            </p>
             <p className="font-display text-xl font-extrabold text-ink">
               أحسنت! نتيجتك {toArabicDigits(quizScore)} من {toArabicDigits(quizItems.length)}
             </p>
@@ -504,12 +547,16 @@ export function TalkingDictionaryPanel({
           </div>
         ) : quizItems[quizIdx] ? (
           <div className="bg-canvas border border-border-hairline rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between text-xs font-bold text-ink-muted">
-              <span>سؤال {toArabicDigits(quizIdx + 1)} من {toArabicDigits(quizItems.length)}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-ink-muted">
+              <span>
+                {currentGradeObj?.shortName} · {selectedTerm === 'term1' ? 'الترم الأول' : 'الترم الثاني'} · سؤال{' '}
+                {toArabicDigits(quizIdx + 1)} من {toArabicDigits(quizItems.length)}
+              </span>
               <span className="text-accent">النقاط: {toArabicDigits(quizScore)}</span>
             </div>
 
             <div className="text-center space-y-2 py-2">
+              <p className="text-[11px] font-bold text-ink-muted">{quizItems[quizIdx].target.unit}</p>
               <p dir="ltr" className="font-display text-2xl sm:text-3xl font-extrabold text-[#15489E]">
                 {quizItems[quizIdx].target.word}
               </p>
@@ -563,23 +610,29 @@ export function TalkingDictionaryPanel({
       ) : (
         <>
           <label className="relative block">
-            <Search className="w-4 h-4 text-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <Search
+              className="w-4 h-4 text-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث بكلمة إنجليزية أو عربية أو نطق..."
+              placeholder={`ابحث داخل كلمات ${currentGradeObj?.shortName} — ${selectedTerm === 'term1' ? 'الترم الأول' : 'الترم الثاني'}...`}
               className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-border-hairline bg-canvas text-sm text-ink focus:border-accent focus:outline-none"
             />
           </label>
 
           {filtered.length === 0 ? (
-            <p className="text-center py-6 text-sm text-ink-muted">لا توجد كلمات مطابقة للبحث.</p>
+            <p className="text-center py-6 text-sm text-ink-muted">
+              لا توجد كلمات مطابقة للبحث في هذا الصف وهذا الترم.
+            </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[520px] overflow-y-auto pl-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[560px] overflow-y-auto pl-1">
               {filtered.map((item) => {
-                const itemKey = `${item.word}-${item.term}`;
-                const isWordActive = speakingKey === `${itemKey}-main` || speakingKey === `${itemKey}-slow`;
+                const itemKey = makeKey(item);
+                const isWordActive =
+                  speakingKey === `${itemKey}-main` || speakingKey === `${itemKey}-slow`;
                 const isSpellActive = speakingKey === `${itemKey}-spell`;
                 const isExActive = speakingKey === `${itemKey}-ex`;
                 const showLetterTiles = spellingWordKey === itemKey;
@@ -602,17 +655,13 @@ export function TalkingDictionaryPanel({
                           <p dir="ltr" className="font-display text-base font-extrabold text-[#15489E] text-left">
                             {item.word}
                           </p>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                              item.term === 'term2' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'
-                            }`}
-                          >
-                            {item.term === 'term2' ? 'ترم ٢' : 'ترم ١'}
-                          </span>
                         </div>
                         <p className="text-sm font-bold text-ink mt-0.5">{item.ar}</p>
                         <p className="text-[11px] font-semibold text-accent">
                           النطق: {item.phonetic}
+                        </p>
+                        <p className="text-[10px] font-semibold text-ink-muted mt-0.5">
+                          {item.unit} · {selectedTerm === 'term1' ? 'الترم الأول' : 'الترم الثاني'}
                         </p>
                       </div>
 
@@ -659,7 +708,6 @@ export function TalkingDictionaryPanel({
                       </div>
                     </div>
 
-                    {/* Interactive letter-by-letter tiles when ABC is clicked */}
                     {showLetterTiles && (
                       <div
                         dir="ltr"
@@ -689,7 +737,9 @@ export function TalkingDictionaryPanel({
                     <div className="flex items-end justify-between gap-2 pt-1 border-t border-border-hairline/60">
                       <button
                         type="button"
-                        onClick={() => handleSpeak(`${itemKey}-ex`, item.example, slowMode ? 0.62 : 0.88)}
+                        onClick={() =>
+                          handleSpeak(`${itemKey}-ex`, item.example, slowMode ? 0.62 : 0.88)
+                        }
                         dir="ltr"
                         className={`flex-1 text-left text-[11px] leading-relaxed cursor-pointer transition-colors ${
                           isExActive ? 'text-accent font-semibold' : 'text-ink-muted hover:text-accent'

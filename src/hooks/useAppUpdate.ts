@@ -436,10 +436,26 @@ export function useAppUpdate(): AppUpdateState {
           )?.browser_download_url;
           const anyExe = assets.find((a) => a.name?.toLowerCase().endsWith('.exe'))?.browser_download_url;
 
-          if (fixedApk || anyApk) setApkDownloadUrl(fixedApk || anyApk || DIRECT_APK_DOWNLOAD_URL);
-          if (fixedExe || setupExe || anyExe) {
-            setExeDownloadUrl(fixedExe || setupExe || anyExe || DIRECT_EXE_SETUP_URL);
-          }
+          const isTrustedDownloadUrl = (raw?: string): raw is string => {
+            if (!raw || typeof raw !== 'string') return false;
+            try {
+              const u = new URL(raw);
+              return (
+                u.protocol === 'https:' &&
+                (u.hostname === 'github.com' ||
+                  u.hostname.endsWith('.github.com') ||
+                  u.hostname.endsWith('.githubusercontent.com'))
+              );
+            } catch {
+              return false;
+            }
+          };
+
+          const resolvedApk = [fixedApk, anyApk].find(isTrustedDownloadUrl);
+          const resolvedExe = [fixedExe, setupExe, anyExe].find(isTrustedDownloadUrl);
+
+          if (resolvedApk) setApkDownloadUrl(resolvedApk);
+          if (resolvedExe) setExeDownloadUrl(resolvedExe);
 
           if (rel.tag_name && compareVersions(rel.tag_name, APP_VERSION) > 0) {
             setLatestVersion(rel.tag_name.replace(/^v/i, ''));

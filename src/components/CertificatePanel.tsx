@@ -1,7 +1,8 @@
-import { MessageCircle, Printer } from 'lucide-react';
+import { Printer, MessageCircle, BookmarkCheck } from 'lucide-react';
 import { useState } from 'react';
 import { ACADEMIC_YEAR, toArabicDigits } from '../data/grades';
 import { buildWhatsAppShareUrl } from '../lib/achievements';
+import { saveCertificateToAlbum } from '../lib/certificateAlbum';
 import { triggerSmartPrint } from '../lib/printAndExport';
 import { CertificateLogoHeader, IdrisiCircularSeal } from './CertificateBranding';
 
@@ -51,7 +52,26 @@ export function CertificatePanel({
 
   const shareUrl = buildWhatsAppShareUrl(shareText);
 
+  const [savedAlbum, setSavedAlbum] = useState(false);
+
+  const saveCopy = () => {
+    saveCertificateToAlbum({
+      studentName: studentName.trim() || 'بطل الإدريسي',
+      gradeName,
+      title: 'شهادة تفوّق وتقدير',
+      reason: reason.trim() || 'للاجتهاد والمواظبة في المراجعة المنزلية',
+      levelTitle,
+      xp,
+      masteredCount,
+      scoreLabel: `المستوى ${toArabicDigits(level)} (${levelTitle}) · ${toArabicDigits(masteredCount)} سؤال متقَن`,
+      kind: 'honor',
+    });
+    setSavedAlbum(true);
+    window.setTimeout(() => setSavedAlbum(false), 3000);
+  };
+
   const handlePrint = () => {
+    saveCopy();
     triggerSmartPrint({
       bodyClass: 'printing-certificate',
       elementId: 'exam-certificate-sheet',
@@ -88,7 +108,15 @@ export function CertificatePanel({
           />
         </label>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={saveCopy}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#A67921] text-white text-xs sm:text-sm font-semibold hover:opacity-90 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <BookmarkCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {savedAlbum ? 'حُفظت بالألبوم ✓' : 'حفظ بالألبوم'}
+          </button>
           <button
             type="button"
             onClick={handlePrint}

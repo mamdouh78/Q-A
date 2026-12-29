@@ -15,6 +15,126 @@ let activePrintCleanupTimer = 0;
 let activeAfterPrintDelayTimer = 0;
 let activePrintCleanupListener: (() => void) | null = null;
 
+export const APP_COPYRIGHT_NAME = 'سؤال وجواب - الإدريسي';
+export const APP_COPYRIGHT_FOOTER_RIGHT = 'تطبيق سؤال وجواب - الإدريسي © ٢٠٢٦/٢٠٢٧ · جميع الحقوق محفوظة';
+export const APP_COPYRIGHT_FOOTER_LEFT = 'نسخة تعليمية للاستخدام الشخصي';
+
+const PRINT_COPYRIGHT_CSS = `
+  .alidrisi-print-watermark {
+    display: none;
+  }
+  .alidrisi-print-footer {
+    display: none;
+  }
+  @media print {
+    .alidrisi-print-watermark {
+      display: flex !important;
+      position: fixed !important;
+      inset: 0 !important;
+      flex-direction: column !important;
+      justify-content: space-around !important;
+      align-items: center !important;
+      pointer-events: none !important;
+      z-index: 9998 !important;
+      overflow: hidden !important;
+    }
+    .alidrisi-wm-row {
+      width: 100% !important;
+      display: flex !important;
+      justify-content: space-around !important;
+      align-items: center !important;
+      gap: 24px !important;
+    }
+    .alidrisi-wm-text {
+      font-family: 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif !important;
+      font-size: 26pt !important;
+      font-weight: 900 !important;
+      color: rgba(21, 72, 158, 0.065) !important;
+      white-space: nowrap !important;
+      transform: rotate(-28deg) !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      user-select: none !important;
+    }
+    .alidrisi-print-footer {
+      display: flex !important;
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      z-index: 9999 !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      padding: 5px 12px !important;
+      border-top: 1px solid #cbd5e1 !important;
+      background: rgba(255, 255, 255, 0.96) !important;
+      color: #334155 !important;
+      font-family: 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif !important;
+      font-size: 8.5pt !important;
+      font-weight: 700 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body {
+      padding-bottom: 14mm !important;
+    }
+  }
+`;
+
+export function buildPrintCopyrightMarkup(): string {
+  return `
+    <div class="alidrisi-print-watermark" aria-hidden="true">
+      <div class="alidrisi-wm-row"><span class="alidrisi-wm-text">${APP_COPYRIGHT_NAME}</span></div>
+      <div class="alidrisi-wm-row">
+        <span class="alidrisi-wm-text">${APP_COPYRIGHT_NAME}</span>
+        <span class="alidrisi-wm-text">${APP_COPYRIGHT_NAME}</span>
+      </div>
+      <div class="alidrisi-wm-row"><span class="alidrisi-wm-text">${APP_COPYRIGHT_NAME}</span></div>
+    </div>
+    <div class="alidrisi-print-footer" dir="rtl" aria-hidden="true">
+      <span>${APP_COPYRIGHT_FOOTER_RIGHT}</span>
+      <span>${APP_COPYRIGHT_FOOTER_LEFT}</span>
+    </div>
+  `;
+}
+
+function isSafeImageDataUrl(url: string): boolean {
+  return /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(url.trim());
+}
+
+function appendNativeCopyrightOverlay(root: HTMLElement): void {
+  const wm = document.createElement('div');
+  wm.className = 'alidrisi-print-watermark';
+  wm.setAttribute('aria-hidden', 'true');
+
+  const rowCounts = [1, 2, 1];
+  for (const count of rowCounts) {
+    const row = document.createElement('div');
+    row.className = 'alidrisi-wm-row';
+    for (let i = 0; i < count; i += 1) {
+      const span = document.createElement('span');
+      span.className = 'alidrisi-wm-text';
+      span.textContent = APP_COPYRIGHT_NAME;
+      row.appendChild(span);
+    }
+    wm.appendChild(row);
+  }
+
+  const footer = document.createElement('div');
+  footer.className = 'alidrisi-print-footer';
+  footer.setAttribute('dir', 'rtl');
+  footer.setAttribute('aria-hidden', 'true');
+  const rightSpan = document.createElement('span');
+  rightSpan.textContent = APP_COPYRIGHT_FOOTER_RIGHT;
+  const leftSpan = document.createElement('span');
+  leftSpan.textContent = APP_COPYRIGHT_FOOTER_LEFT;
+  footer.appendChild(rightSpan);
+  footer.appendChild(leftSpan);
+
+  root.appendChild(wm);
+  root.appendChild(footer);
+}
+
 function getNativeDeviceTools(): NativeDeviceToolsBridge | null {
   try {
     const w = window as unknown as {
@@ -243,7 +363,7 @@ export async function exportSvgElementAsPng(
   const { svgString, width, height } = prepareSvgCloneForExport(svgEl, 3);
   const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
 
-  const footerH = caption ? 56 : 0;
+  const footerH = 56;
   const img = new Image();
   img.decoding = 'async';
 
@@ -274,23 +394,37 @@ export async function exportSvgElementAsPng(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  if (caption) {
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillRect(0, height, width, footerH);
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, height);
-    ctx.lineTo(width, height);
-    ctx.stroke();
+  // Subtle diagonal watermark inside exported PNG
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate((-24 * Math.PI) / 180);
+  ctx.fillStyle = 'rgba(21, 72, 158, 0.065)';
+  ctx.font = `900 ${Math.max(28, Math.round(width / 16))}px 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  ctx.fillText(APP_COPYRIGHT_NAME, 0, 0);
+  ctx.restore();
 
-    ctx.fillStyle = '#15489E';
-    ctx.font = "bold 22px 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
-    ctx.fillText(`سؤال وجواب - الإدريسي · ${caption}`, width / 2, height + footerH / 2);
-  }
+  // Always add copyright footer strip at the bottom of exported PNG
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(0, height, width, footerH);
+  ctx.strokeStyle = '#E2E8F0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+  ctx.lineTo(width, height);
+  ctx.stroke();
+
+  ctx.fillStyle = '#15489E';
+  ctx.font = "bold 20px 'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  const footerLabel = caption
+    ? `${APP_COPYRIGHT_NAME} © ٢٠٢٦/٢٠٢٧ · ${caption}`
+    : APP_COPYRIGHT_FOOTER_RIGHT;
+  ctx.fillText(footerLabel, width / 2, height + footerH / 2);
 
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob((b) => resolve(b), 'image/png');
@@ -501,7 +635,7 @@ export async function buildStandalonePrintableHtmlFromNode(
   <style>
     ${fullCss}
     @page {
-      margin: 12mm;
+      margin: 12mm 12mm 16mm 12mm;
       size: auto;
     }
     html, body {
@@ -542,6 +676,7 @@ export async function buildStandalonePrintableHtmlFromNode(
       .print-toolbar-standalone { display: none !important; }
       html, body { padding: 0 !important; max-width: 100% !important; }
     }
+    ${PRINT_COPYRIGHT_CSS}
   </style>
 </head>
 <body>
@@ -550,6 +685,7 @@ export async function buildStandalonePrintableHtmlFromNode(
     <button type="button" onclick="window.print()">اطبع الآن / حفظ PDF</button>
   </div>
   ${cleanClone.outerHTML}
+  ${buildPrintCopyrightMarkup()}
 </body>
 </html>`;
 }
@@ -788,6 +924,7 @@ export function triggerSmartPrint({
         ),
       );
       printRoot.appendChild(cleanClone);
+      appendNativeCopyrightOverlay(printRoot);
       document.body.appendChild(printRoot);
       document.body.classList.add(PRINTING_BODY_CLASS);
 
@@ -846,9 +983,13 @@ export function triggerPrintImageDataUrl(
   title: string,
   onNotice?: (message: string) => void,
 ): void {
-  if (!dataUrl) return;
+  if (!dataUrl || !isSafeImageDataUrl(dataUrl)) {
+    onNotice?.('صيغة الصورة غير صالحة للطباعة الآمنة.');
+    return;
+  }
   clearActivePrintRoot();
 
+  const safeDataUrl = dataUrl.trim().replace(/\s+/g, '');
   const safeTitle = escapeHtmlText(title || 'رسم تعليمي — الإدريسي');
   const nativePlugin = getNativeDeviceTools();
 
@@ -859,17 +1000,19 @@ export function triggerPrintImageDataUrl(
   <meta charset="UTF-8" />
   <title>${safeTitle}</title>
   <style>
-    @page { margin: 12mm; size: auto; }
+    @page { margin: 12mm 12mm 16mm 12mm; size: auto; }
     body { margin: 0; padding: 16px; text-align: center; background: #fff; font-family: 'Cairo', Tahoma, Arial, sans-serif; }
     h2 { color: #15489e; font-size: 18px; margin-bottom: 12px; }
     img { max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; }
     p { font-size: 12px; color: #475569; margin-top: 10px; }
+    ${PRINT_COPYRIGHT_CSS}
   </style>
 </head>
 <body>
   <h2>${safeTitle}</h2>
-  <img src="${dataUrl}" alt="${safeTitle}" />
-  <p>تطبيق سؤال وجواب - الإدريسي</p>
+  <img src="${safeDataUrl}" alt="${safeTitle}" />
+  <p>${APP_COPYRIGHT_FOOTER_RIGHT}</p>
+  ${buildPrintCopyrightMarkup()}
 </body>
 </html>`;
     void printViaIsolatedIframe(htmlDoc).then((ok) => {
@@ -896,7 +1039,7 @@ export function triggerPrintImageDataUrl(
   heading.style.marginBottom = '12px';
 
   const img = document.createElement('img');
-  img.src = dataUrl;
+  img.src = safeDataUrl;
   img.alt = title;
   img.style.maxWidth = '100%';
   img.style.height = 'auto';
@@ -906,7 +1049,7 @@ export function triggerPrintImageDataUrl(
   img.style.borderRadius = '8px';
 
   const footer = document.createElement('p');
-  footer.textContent = 'تطبيق سؤال وجواب - الإدريسي';
+  footer.textContent = APP_COPYRIGHT_FOOTER_RIGHT;
   footer.style.fontSize = '12px';
   footer.style.color = '#475569';
   footer.style.marginTop = '10px';
@@ -914,6 +1057,7 @@ export function triggerPrintImageDataUrl(
   printRoot.appendChild(heading);
   printRoot.appendChild(img);
   printRoot.appendChild(footer);
+  appendNativeCopyrightOverlay(printRoot);
   document.body.appendChild(printRoot);
   document.body.classList.add(PRINTING_BODY_CLASS);
 
@@ -950,4 +1094,25 @@ export function triggerPrintImageDataUrl(
   void start();
 }
 
+export async function printStandaloneHtmlSafely(
+  htmlDoc: string,
+  title: string,
+  filenameBase: string,
+  onNotice?: (message: string) => void,
+): Promise<boolean> {
+  const safeBase = filenameBase.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'alidrisi-booklet';
+  const ok = await printViaIsolatedIframe(htmlDoc);
+  if (ok) return true;
+  try {
+    const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+    await exportBlobSafely(blob, `${safeBase}.html`, title);
+    onNotice?.('تم حفظ الملزمة كملف HTML جاهز للطباعة — افتحه واضغط طباعة / حفظ PDF.');
+    return true;
+  } catch {
+    onNotice?.('تعذّر تجهيز الطباعة حالياً — حاول مرة أخرى.');
+    return false;
+  }
+}
+
 export { renderSvgToPngDataUrl };
+

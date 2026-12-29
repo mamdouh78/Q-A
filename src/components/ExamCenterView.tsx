@@ -66,6 +66,9 @@ import { GeometryLabPanel } from './GeometryLabPanel';
 import { HomeRewardsStorePanel } from './HomeRewardsStorePanel';
 import { SpeedReadingLabPanel } from './SpeedReadingLabPanel';
 import { VirtualScienceLabPanel } from './VirtualScienceLabPanel';
+import { MemorizationStudioPanel } from './MemorizationStudioPanel';
+import { EnglishPhonicsVerbsPanel } from './EnglishPhonicsVerbsPanel';
+import { TeamTournamentPanel } from './TeamTournamentPanel';
 import {
   buildExamWhatsAppText,
   buildWhatsAppShareUrl,
@@ -106,7 +109,7 @@ import type {
   TermFilter,
 } from '../types';
 
-export type ExamSetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'order' | 'timer' | 'mistakes' | 'tables' | 'grammar' | 'smartdict' | 'egyptmap' | 'selfcheck' | 'habits' | 'sciencelab' | 'speedread' | 'flashcards' | 'geometry' | 'rewards' | 'timeline' | 'custom';
+export type ExamSetupTab = 'midyear' | 'ministry' | 'monthly' | 'examnight' | 'lab' | 'speed' | 'ladder' | 'dictation' | 'scramble' | 'board' | 'treasure' | 'clock' | 'duel' | 'tournament' | 'stories' | 'spot' | 'units' | 'wheel' | 'memory' | 'math' | 'dictionary' | 'phonics' | 'memorize' | 'order' | 'timer' | 'mistakes' | 'tables' | 'grammar' | 'smartdict' | 'egyptmap' | 'selfcheck' | 'habits' | 'sciencelab' | 'speedread' | 'flashcards' | 'geometry' | 'rewards' | 'timeline' | 'custom';
 type SetupTab = ExamSetupTab;
 
 export interface ExamCenterTarget {
@@ -1120,7 +1123,10 @@ export function ExamCenterView({
       setupTab === 'flashcards' ||
       setupTab === 'geometry' ||
       setupTab === 'rewards' ||
-      setupTab === 'timeline';
+      setupTab === 'timeline' ||
+      setupTab === 'memorize' ||
+      setupTab === 'phonics' ||
+      setupTab === 'tournament';
 
     const masteredCountForStars = Object.values(progressMap).filter(
       (p) => p.mastery === 'mastered',
@@ -1655,6 +1661,7 @@ export function ExamCenterView({
                   title: 'تحديات وألعاب ممتعة',
                   items: [
                     { id: 'speed' as GameArtworkId, title: 'تحدي السرعة', sub: 'أجب قبل انتهاء الوقت' },
+                    { id: 'tournament' as GameArtworkId, title: 'بطولة الفرق (٢–٤)', sub: 'تحدٍ حي على نفس الجهاز وكأس فوز' },
                     { id: 'duel' as GameArtworkId, title: 'تحدّي العائلة', sub: 'لاعبان على نفس الجهاز' },
                     { id: 'ladder' as GameArtworkId, title: 'سلّم المعرفة', sub: 'اصعد للقمّة بالأسئلة' },
                     { id: 'wheel' as GameArtworkId, title: 'عجلة الحظ', sub: 'نجوم وتحديات ومعلومات' },
@@ -1665,7 +1672,9 @@ export function ExamCenterView({
                   catId: 'lang' as const,
                   title: 'اللغات والقراءة والإملاء',
                   items: [
-                    { id: 'dictionary' as GameArtworkId, title: 'القاموس الناطق', sub: '٦٠ كلمة + تهجئة ABC واختبار' },
+                    { id: 'memorize' as GameArtworkId, title: 'مساعد الحفظ (قرآن وأناشيد)', sub: 'إخفاء تدريجي للتسميع وتكرار' },
+                    { id: 'phonics' as GameArtworkId, title: 'الصوتيات والأفعال الشاذة', sub: '١٥ قاعدة + ٤٩ فعلاً لكل صف وترمين' },
+                    { id: 'dictionary' as GameArtworkId, title: 'القاموس الناطق', sub: '٢٨٨ كلمة مقسّمة لكل صف وترمين' },
                     { id: 'grammar' as GameArtworkId, title: 'القواعد والإعراب والجرامر', sub: 'قاعدة ومثال محلول وتدريب فوري' },
                     { id: 'smartdict' as GameArtworkId, title: 'إملاء يومي ذكي', sub: 'مستويات وتصحيح حرف بحرف' },
                     { id: 'dictation' as GameArtworkId, title: 'إملاء صوتي', sub: 'يتضمن كلمات ولي الأمر' },
@@ -1673,7 +1682,7 @@ export function ExamCenterView({
                     { id: 'stories' as GameArtworkId, title: 'قصص الاستعداد للترم ٢', sub: 'استمع وحل أسئلة الفهم' },
                     { id: 'speedread' as GameArtworkId, title: 'القراءة السريعة والطلاقة', sub: 'قياس السرعة وأسئلة الفهم' },
                     { id: 'order' as GameArtworkId, title: 'رتّب الجملة', sub: 'تركيب الجمل السليم' },
-                    { id: 'board' as GameArtworkId, title: 'سبورة الخط', sub: 'تتبّع ورسم وحفظ صورة' },
+                    { id: 'board' as GameArtworkId, title: 'سبورة الخط والتنقيط', sub: 'تتبّع منقّط ورسم وحفظ صورة' },
                   ],
                 },
                 {
@@ -1682,7 +1691,7 @@ export function ExamCenterView({
                   items: [
                     { id: 'tables' as GameArtworkId, title: 'جدول الضرب (٦٠ ثانية)', sub: 'استكشاف بصري وتركيز على أخطائك' },
                     { id: 'geometry' as GameArtworkId, title: 'مختبر الهندسة والمساحة', sub: 'اسحب الأبعاد وشاهد الخطوات' },
-                    { id: 'sciencelab' as GameArtworkId, title: 'مختبر العلوم الافتراضي', sub: 'دائرة كهربائية وماء ومادة' },
+                    { id: 'sciencelab' as GameArtworkId, title: 'مختبر العلوم الافتراضي', sub: '٤٠ تجربة و١٢ محاكاة لكل صف وترمين' },
                     { id: 'math' as GameArtworkId, title: 'الحساب الذهني والضرب الناطق', sub: 'نطق كامل وشارات إتقان' },
                     { id: 'clock' as GameArtworkId, title: 'الساعة الذكية', sub: 'اسحب العقارب بمرونة وسهولة' },
                     { id: 'egyptmap' as GameArtworkId, title: 'خريطة مصر التفاعلية', sub: 'اضغط على المعلم الصح على الخريطة' },
@@ -1807,7 +1816,7 @@ export function ExamCenterView({
         ) : setupTab === 'math' ? (
           <MentalMathPanel studentId={activeStudent?.id} />
         ) : setupTab === 'dictionary' ? (
-          <TalkingDictionaryPanel gradeId={gradeId} studentId={activeStudent?.id} />
+          <TalkingDictionaryPanel gradeId={gradeId} grades={grades} studentId={activeStudent?.id} />
         ) : setupTab === 'order' ? (
           <SentenceOrderPanel />
         ) : setupTab === 'timer' ? (
@@ -1837,7 +1846,7 @@ export function ExamCenterView({
         ) : setupTab === 'habits' ? (
           <DailyHabitsTrackerPanel studentId={activeStudent?.id} />
         ) : setupTab === 'sciencelab' ? (
-          <VirtualScienceLabPanel studentId={activeStudent?.id} />
+          <VirtualScienceLabPanel gradeId={gradeId} grades={grades} studentId={activeStudent?.id} />
         ) : setupTab === 'speedread' ? (
           <SpeedReadingLabPanel gradeId={gradeId} studentId={activeStudent?.id} />
         ) : setupTab === 'flashcards' ? (
@@ -1851,6 +1860,12 @@ export function ExamCenterView({
           />
         ) : setupTab === 'timeline' ? (
           <EgyptTimelinePanel studentId={activeStudent?.id} />
+        ) : setupTab === 'memorize' ? (
+          <MemorizationStudioPanel studentId={activeStudent?.id} />
+        ) : setupTab === 'phonics' ? (
+          <EnglishPhonicsVerbsPanel gradeId={gradeId} grades={grades} studentId={activeStudent?.id} />
+        ) : setupTab === 'tournament' ? (
+          <TeamTournamentPanel grades={grades} questions={questions} defaultGradeId={gradeId} />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <section className="lg:col-span-7 bg-surface border border-border-hairline rounded-2xl p-6 sm:p-8 space-y-6">
